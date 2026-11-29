@@ -707,3 +707,27 @@ export const EscapeOnTheFilterButtonStillClosesTheDialog: Story = {
     await waitFor(() => expect(closeSpy).toHaveBeenCalled());
   },
 };
+
+export const TabMovesFromOneFilterButtonToTheNext: Story = {
+  args: { filterable: true },
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    filterButton(canvasElement, '1990').focus();
+    await userEvent.tab();
+    await expect(document.activeElement).toBe(filterButton(canvasElement, '2000'));
+    await userEvent.tab({ shift: true });
+    await expect(document.activeElement).toBe(filterButton(canvasElement, '1990'));
+  },
+};
+
+export const FocusReturnsToTheFilterButtonWhenEscapeClosesTheFilter: Story = {
+  args: { filterable: true },
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    await userEvent.click(filterButton(canvasElement, '2010'));
+    await within(canvasElement.ownerDocument.body).findByRole('spinbutton', { name: /filter value/i });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(within(canvasElement).queryByRole('spinbutton', { name: /filter value/i })).toBeNull());
+    await expect(document.activeElement).toBe(filterButton(canvasElement, '2010'));
+  },
+};
