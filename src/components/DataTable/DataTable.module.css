@@ -107,12 +107,10 @@
 }
 
 /* Where a column's filter is drawn: the whole viewport, so the popup is placed by the page and not clipped by the table. Only the popup takes the pointer. */
-.popupHost[data-syn-theme] {
+.popupHost {
   position: fixed;
   inset: 0;
   z-index: var(--syn-layer-overlay);
-  /* The theme's own page background belongs to the page, not to this host over it. */
-  background: none;
   pointer-events: none;
 }
 

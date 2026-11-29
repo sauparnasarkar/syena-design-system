@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { Modal } from '../Modal/Modal';
 import { DataTable, type DataTableColumn } from './DataTable';
 
 type Row = { indicator: string; y1990: number; y2000: number; y2010: number; y2024: number; change: number };
@@ -638,4 +639,32 @@ export const AFilterOpensFromTheKeyboard: Story = {
 export const FiltersAndTheDownloadButtonTogether: Story = {
   globals: { theme: 'night' },
   args: { filterable: true, exportFileName: 'indicators' },
+};
+
+export const AHeaderASpreadsheetWouldRunAsAFormulaIsNeutralised: Story = {
+  args: { exportFileName: 'headers', columns: [{ key: 'indicator', header: '=1+1' }, { key: 'y1990', header: '@year', numeric: true }] as never },
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const file = await captureDownload(async () => { await userEvent.click(downloadButton(canvasElement)); });
+    await expect(lines(file.text)[0]).toBe(`"'=1+1","'@year"`);
+  },
+};
+
+export const AFilterWorksInATableInsideADialog: Story = {
+  args: { filterable: true, onFilterChange: fn() },
+  render: (args) => (
+    <Modal open onClose={() => {}} title="Indicators">
+      <DataTable {...args} />
+    </Modal>
+  ),
+  play: async ({ canvasElement, args }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = await body.findByRole('dialog');
+    await waitFor(() => expect(dialog.querySelector('.ag-row')).not.toBeNull(), { timeout: 10000 });
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Filter Indicator/ }));
+    // The filter is inside the dialog, so it is not inert with the page behind, and it takes typing.
+    const input = await within(dialog).findByRole('textbox', { name: /filter value/i });
+    await userEvent.type(input, 'emissions');
+    await waitFor(() => expect(args.onFilterChange).toHaveBeenLastCalledWith(expect.objectContaining({ active: true, shown: 3, loaded: 5 })));
+  },
 };

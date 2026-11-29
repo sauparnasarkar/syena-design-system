@@ -1,12 +1,11 @@
 import type { ColDef, GridApi, ICellRendererParams, IHeaderParams } from 'ag-grid-community';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { gridRowHeight, type GridDensity } from '../../grid/params';
 import { numericColumn, ThemedGrid } from '../../grid/ThemedGrid';
 import { neutraliseCsvCell } from '../../lib/csv';
 import { formatFigure } from '../Figure/Figure';
 import { useWidth } from '../../hooks/useWidth';
-import { useResolvedTokens, useSynTheme } from '../../theme/SynThemeProvider';
+import { useResolvedTokens } from '../../theme/SynThemeProvider';
 import { toPx } from '../../theme/lengths';
 import { Button } from '../Button/Button';
 import { Icon } from '../Icon/Icon';
@@ -148,8 +147,8 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     return { ...col, numeric, decimals };
   }), [given, rows]);
   const captionId = useId();
-  // A column's filter is drawn in a host of its own over the page, carrying the theme as a popover does, not inside the grid, where a short table would clip it.
-  const { theme } = useSynTheme();
+  // A column's filter is drawn in a host of its own, fixed over the viewport so that a short table does not clip it. The host stays inside the table's own element, so a table in a dialog keeps its filter
+  // inside the dialog (not made inert with the page behind it), and nothing is created outside the table.
   const [popupHost, setPopupHost] = useState<HTMLElement | null>(null);
   const t = useResolvedTokens(tokenNames);
   const [wrap, width] = useWidth<HTMLDivElement>();
@@ -270,7 +269,8 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       processHeaderCallback: ({ column }) => {
         const def = column.getColDef();
         const unit = (def.headerComponentParams as { unit?: string } | undefined)?.unit;
-        return unit ? `${def.headerName ?? ''} (${unit})` : (def.headerName ?? '');
+        // A header is text the page wrote, so it is guarded like a cell.
+        return neutraliseCsvCell(unit ? `${def.headerName ?? ''} (${unit})` : (def.headerName ?? ''));
       },
       processCellCallback: ({ value, formatValue }) => neutraliseCsvCell(formatValue(value) ?? value),
     });
@@ -290,7 +290,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       {columnDefs ? (
         <ThemedGrid<Row> rowData={rows} columnDefs={columnDefs.defs} suppressHorizontalScroll={!columnDefs.scrolls} ariaLabelledBy={captionId} ariaLabel={caption} fitRows={fits && rows.length > 0} height={rows.length === 0 ? rowHeight * 5 : rowHeight * (maxVisibleRows + 1)} loading={loading} density={density} onReady={setApi} noRowsOverlayComponent={empty} popupParent={popupHost} onRowSelected={onRowSelected} />
       ) : null}
-      {filterable ? createPortal(<div ref={setPopupHost} data-syn-theme={theme} className={styles.popupHost} />, document.body) : null}
+      {filterable ? <div ref={setPopupHost} className={styles.popupHost} /> : null}
       {rows.length === 0 && emptyAction ? <div className={styles.action}><Button size="small" onClick={emptyAction.onClick}>{emptyAction.label}</Button></div> : null}
     </div>
   );
