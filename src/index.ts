@@ -55,7 +55,7 @@ export { Gauge, type GaugeProps } from './components/Gauge/Gauge';
 export { Spinner, type SpinnerProps } from './components/Spinner/Spinner';
 export { KpiStat, type KpiStatProps, type DeltaTone } from './components/KpiStat/KpiStat';
 export { Table, type TableProps, type TableColumn, type TableColumnGroup } from './components/Table/Table';
-export { DataTable, type DataTableProps, type DataTableColumn } from './components/DataTable/DataTable';
+export { DataTable, type DataTableProps, type DataTableColumn, type DataTableFilterInfo } from './components/DataTable/DataTable';
 export { Chart, chartTable, type ChartProps, type ChartSeries, type SeriesKind } from './components/Chart/Chart';
 export { useSeriesColour } from './charts/useSeriesColour';
 export { ChartCard, type ChartCardProps, type ChartCardState } from './components/ChartCard/ChartCard';

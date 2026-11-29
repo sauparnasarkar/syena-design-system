@@ -474,3 +474,168 @@ export const AFittedTableThatScrollsSidewaysHasAHeightThatSettles: Story = {
     await expect(region.getBoundingClientRect().height).toBeGreaterThan(row * wideRows.length);
   },
 };
+
+// ---- Download CSV and column filters: both opt-in ----
+
+/** Runs `trigger`, which should download one file, and returns its name and text. Nothing is saved: the download link's click is stopped before the browser acts on it. */
+async function captureDownload(trigger: () => Promise<void>) {
+  const blobs: Blob[] = [];
+  const names: string[] = [];
+  const create = URL.createObjectURL;
+  URL.createObjectURL = (object: Blob | MediaSource) => { if (object instanceof Blob) blobs.push(object); return create.call(URL, object); };
+  const stop = (event: Event) => {
+    const link = event.target instanceof HTMLAnchorElement ? event.target : null;
+    if (link?.download) { names.push(link.download); event.preventDefault(); event.stopPropagation(); }
+  };
+  document.addEventListener('click', stop, true);
+  try {
+    await trigger();
+    await waitFor(() => expect(blobs).toHaveLength(1));
+    return { name: names[0], text: (await blobs[0].text()).replace(/^\uFEFF/, '') };
+  } finally {
+    URL.createObjectURL = create;
+    document.removeEventListener('click', stop, true);
+  }
+}
+
+const downloadButton = (canvasElement: HTMLElement) => within(canvasElement).getByRole('button', { name: /^Download CSV/ });
+const lines = (text: string) => text.split(/\r?\n/).filter(Boolean);
+
+export const NeitherAButtonNorFiltersUnlessAskedFor: Story = {
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    await expect(within(canvasElement).queryByRole('button', { name: /Download CSV/ })).toBeNull();
+    await expect(within(canvasElement).queryAllByRole('button', { name: /^Filter / })).toHaveLength(0);
+  },
+};
+
+export const ADownloadButtonExportsTheRowsAsTheTableShowsThem: Story = {
+  args: { exportFileName: 'indicators' },
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const file = await captureDownload(async () => { await userEvent.click(downloadButton(canvasElement)); });
+    await expect(file.name).toBe('indicators.csv');
+    const [header, first, second] = lines(file.text);
+    // The header is each column's name, with its unit, and the cells are written as the table writes them.
+    await expect(header).toBe('"Indicator","1990","2000","2010","2024","Change since 1990 (per cent)"');
+    await expect(first).toMatch(/^"Total CO₂ emissions \(MtCO₂\)",/);
+    await expect(first).toMatch(/"\+9\.0%"$/);
+    await expect(second).toMatch(/"−16\.9%"$/);
+    await expect(lines(file.text)).toHaveLength(rows.length + 1);
+  },
+};
+
+export const TheExportFollowsTheSortOrder: Story = {
+  args: { exportFileName: 'sorted' },
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const header = within(canvasElement).getByText('2024').closest('.ag-header-cell') as HTMLElement;
+    await userEvent.click(within(header).getByText('2024'));
+    await waitFor(() => expect(header).toHaveAttribute('aria-sort', 'ascending'));
+    const file = await captureDownload(async () => { await userEvent.click(downloadButton(canvasElement)); });
+    // 2024 ascending: emissions per unit of output (0.27) first, total emissions (449) last.
+    await expect(lines(file.text)[1]).toMatch(/^"Emissions per unit of output"/);
+    await expect(lines(file.text).at(-1)).toMatch(/^"Total CO₂ emissions/);
+  },
+};
+
+export const ACellASpreadsheetWouldRunAsAFormulaIsNeutralised: Story = {
+  args: {
+    exportFileName: 'safe',
+    rows: [
+      { indicator: '=HYPERLINK("http://example.com","Open")', y1990: 1, y2000: 2, y2010: 3, y2024: 4, change: -1.5 },
+      { indicator: '+1+1', y1990: 1, y2000: 2, y2010: 3, y2024: 4, change: 2 },
+      { indicator: '@cmd', y1990: 1, y2000: 2, y2010: 3, y2024: 4, change: 2 },
+      { indicator: 'An ordinary label', y1990: 1, y2000: 2, y2010: 3, y2024: 4, change: 2 },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const file = await captureDownload(async () => { await userEvent.click(downloadButton(canvasElement)); });
+    await expect(file.text).toContain(`"'=HYPERLINK(`);
+    await expect(file.text).toContain(`"'+1+1"`);
+    await expect(file.text).toContain(`"'@cmd"`);
+    await expect(file.text).toContain('"An ordinary label"');
+    // A negative change is written with the true minus, which is no formula, and is left alone.
+    await expect(file.text).toContain('"−1.5%"');
+  },
+};
+
+export const TheDownloadButtonNamesTheTableItExports: Story = {
+  args: { exportFileName: 'indicators' },
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const button = downloadButton(canvasElement);
+    // The visible label is the start of the accessible name.
+    await expect(button).toHaveAccessibleName(`Download CSV: ${CAPTION}`);
+    await expect(button).toHaveTextContent('Download CSV');
+  },
+};
+
+const filterButton = (canvasElement: HTMLElement, column: string) => within(canvasElement).getByRole('button', { name: new RegExp(`^Filter ${column}`) });
+/** The rows the grid is drawing (it draws only the rows the filters let through). */
+const shownRows = (canvasElement: HTMLElement) => new Set([...canvasElement.querySelectorAll('.ag-row')].map((row) => row.getAttribute('row-id'))).size;
+
+export const FilterButtonsAppearOnEveryColumnWhenTheTableAsksForThem: Story = {
+  args: { filterable: true },
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    for (const column of ['Indicator', '1990', '2000', '2010', '2024', 'Change since 1990']) await expect(filterButton(canvasElement, column)).toBeInTheDocument();
+  },
+};
+
+export const ATextFilterNarrowsTheRowsAndTheTableReportsIt: Story = {
+  args: { filterable: true, onFilterChange: fn() },
+  play: async ({ canvasElement, args }) => {
+    await ready(canvasElement);
+    await waitFor(() => expect(args.onFilterChange).toHaveBeenCalledWith(expect.objectContaining({ active: false, shown: 5, loaded: 5 })));
+    await userEvent.click(filterButton(canvasElement, 'Indicator'));
+    const input = await within(canvasElement.ownerDocument.body).findByRole('textbox', { name: /filter value/i });
+    await userEvent.type(input, 'emissions');
+    await waitFor(() => expect(shownRows(canvasElement)).toBe(3));
+    await waitFor(() => expect(args.onFilterChange).toHaveBeenLastCalledWith(expect.objectContaining({ active: true, shown: 3, loaded: 5 })));
+    // The column is now filtered, in words as well as on the glyph.
+    await expect(within(canvasElement).getByRole('button', { name: 'Filter Indicator, filtered' })).toBeInTheDocument();
+    // clear() takes every filter away.
+    const last = (args.onFilterChange as ReturnType<typeof fn>).mock.lastCall![0] as { clear: () => void };
+    last.clear();
+    await waitFor(() => expect(shownRows(canvasElement)).toBe(5));
+    await waitFor(() => expect(args.onFilterChange).toHaveBeenLastCalledWith(expect.objectContaining({ active: false, shown: 5, loaded: 5 })));
+    await expect(within(canvasElement).getByRole('button', { name: 'Filter Indicator' })).toBeInTheDocument();
+  },
+};
+
+export const ANumberColumnFiltersByNumber: Story = {
+  args: { filterable: true, onFilterChange: fn() },
+  play: async ({ canvasElement, args }) => {
+    await ready(canvasElement);
+    await userEvent.click(filterButton(canvasElement, '1990'));
+    const input = await within(canvasElement.ownerDocument.body).findByRole('spinbutton', { name: /filter value/i });
+    await userEvent.type(input, '7.7');
+    await waitFor(() => expect(args.onFilterChange).toHaveBeenLastCalledWith(expect.objectContaining({ active: true, shown: 1, loaded: 5 })));
+  },
+};
+
+export const AColumnCanOptOutOfFilters: Story = {
+  args: { filterable: true, columns: columns.map((c) => (c.key === 'change' ? { ...c, filterable: false } : c)) },
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    await expect(within(canvasElement).queryByRole('button', { name: /^Filter Change since 1990/ })).toBeNull();
+    await expect(filterButton(canvasElement, '2024')).toBeInTheDocument();
+  },
+};
+
+export const AFilterOpensFromTheKeyboard: Story = {
+  args: { filterable: true },
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    filterButton(canvasElement, 'Indicator').focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(await within(canvasElement.ownerDocument.body).findByRole('textbox', { name: /filter value/i })).toBeInTheDocument();
+  },
+};
+
+export const FiltersAndTheDownloadButtonTogether: Story = {
+  globals: { theme: 'night' },
+  args: { filterable: true, exportFileName: 'indicators' },
+};

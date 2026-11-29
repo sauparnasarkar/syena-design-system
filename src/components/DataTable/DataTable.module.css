@@ -5,6 +5,14 @@
   min-width: 0;
 }
 
+.captionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--syn-space-2) var(--syn-space-3);
+}
+
 .caption {
   color: var(--syn-color-text-muted);
   font: var(--syn-type-text-sm-weight) var(--syn-type-text-sm-size) / var(--syn-type-text-sm-line) var(--syn-type-text-sm-family);
@@ -56,4 +64,58 @@
   overflow-wrap: normal;
   word-break: normal;
   hyphens: manual;
+}
+
+/* The button that opens a column's filter, in the header beside the name. A filtered column carries a mark on the glyph as well as its name in words. */
+.filterButton {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: var(--syn-space-1);
+  border: 0;
+  border-radius: var(--syn-radius-control);
+  background: transparent;
+  color: var(--syn-color-text-muted);
+  cursor: pointer;
+}
+
+.filterButton:hover {
+  background: var(--syn-color-surface-sunken);
+  color: var(--syn-color-text-primary);
+}
+
+.filterButton:focus-visible {
+  outline: var(--syn-layout-focus-ring-width) solid var(--syn-color-focus-ring);
+  outline-offset: calc(-1 * var(--syn-layout-focus-ring-width));
+}
+
+.filtered {
+  color: var(--syn-color-accent-text);
+}
+
+.filtered::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: var(--syn-space-2);
+  height: var(--syn-space-2);
+  border-radius: var(--syn-radius-pill);
+  background: var(--syn-color-accent-fill);
+}
+
+/* Where a column's filter is drawn: the whole viewport, so the popup is placed by the page and not clipped by the table. Only the popup takes the pointer. */
+.popupHost[data-syn-theme] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--syn-layer-overlay);
+  /* The theme's own page background belongs to the page, not to this host over it. */
+  background: none;
+  pointer-events: none;
+}
+
+.popupHost :global(.ag-popup) {
+  pointer-events: auto;
 }
