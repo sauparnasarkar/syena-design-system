@@ -731,3 +731,20 @@ export const FocusReturnsToTheFilterButtonWhenEscapeClosesTheFilter: Story = {
     await expect(document.activeElement).toBe(filterButton(canvasElement, '2010'));
   },
 };
+
+export const FilterButtonsAreReachedWithTabFromOutsideTheTable: Story = {
+  args: { filterable: true },
+  decorators: [(Story) => (<><button type="button">Before the table</button><Story /></>)],
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    within(canvasElement).getByRole('button', { name: 'Before the table' }).focus();
+    // Tab goes into the table and reaches the first filter button within a few presses, then moves from button to button.
+    let presses = 0;
+    while (document.activeElement !== filterButton(canvasElement, 'Indicator') && presses < 5) { await userEvent.tab(); presses += 1; }
+    await expect(document.activeElement).toBe(filterButton(canvasElement, 'Indicator'));
+    await userEvent.tab();
+    await expect(document.activeElement).toBe(filterButton(canvasElement, '1990'));
+    await userEvent.keyboard('{Enter}');
+    await expect(await within(canvasElement.ownerDocument.body).findByRole('spinbutton', { name: /filter value/i })).toBeInTheDocument();
+  },
+};

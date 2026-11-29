@@ -202,8 +202,13 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
         // A filter matches what the cell shows: a number by its value, anything else by its text.
         ...(filterable && col.filterable !== false
           ? {
-              // Keys pressed on the filter button are the button's own (Enter opens it, Tab moves to the next button, Escape goes on to a dialog): the grid's header navigation leaves them alone.
-              suppressHeaderKeyboardEvent: ({ event }: { event: KeyboardEvent }) => event.target instanceof HTMLElement && event.target.closest('button') !== null,
+              // Keys pressed on a filter button are the button's own (Enter opens it, Tab moves to the next button, Escape goes on to a dialog), and Tab on a header
+              // that has one moves into it: the grid's header navigation leaves both alone, so the buttons are reachable from the keyboard and not only by a click.
+              suppressHeaderKeyboardEvent: ({ event }: { event: KeyboardEvent }) => {
+                const target = event.target;
+                if (!(target instanceof HTMLElement)) return false;
+                return target.closest('button') !== null || (event.key === 'Tab' && target.classList.contains('ag-header-cell') && target.querySelector('button') !== null);
+              },
               filter: col.numeric ? 'agNumberColumnFilter' : 'agTextColumnFilter', ...(col.numeric ? {} : { filterValueGetter: (p: { data?: Row }) => cellText(col, p.data as Row) }) }
           : { filter: false }),
         ...(col.numeric ? numericColumn<Row>() : {}),
