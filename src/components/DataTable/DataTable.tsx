@@ -87,7 +87,8 @@ function FilterButton({ api, column, name }: Pick<IHeaderParams, 'api' | 'column
       aria-label={active ? `Filter ${name}, filtered` : `Filter ${name}`}
       aria-haspopup="dialog"
       onClick={(event) => { event.stopPropagation(); api.showColumnFilter(column); }}
-      onKeyDown={(event) => event.stopPropagation()}
+      // Enter and Space belong to this button, not to the grid's header behind it; every other key (Escape, Tab) goes on to whatever contains the table, a dialog's close and its focus trap.
+      onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
     >
       <Icon name="filter" size="small" />
     </button>
@@ -290,7 +291,8 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       {columnDefs ? (
         <ThemedGrid<Row> rowData={rows} columnDefs={columnDefs.defs} suppressHorizontalScroll={!columnDefs.scrolls} ariaLabelledBy={captionId} ariaLabel={caption} fitRows={fits && rows.length > 0} height={rows.length === 0 ? rowHeight * 5 : rowHeight * (maxVisibleRows + 1)} loading={loading} density={density} onReady={setApi} noRowsOverlayComponent={empty} popupParent={popupHost} onRowSelected={onRowSelected} />
       ) : null}
-      {filterable ? <div ref={setPopupHost} className={styles.popupHost} /> : null}
+      {/* Escape in an open filter closes the filter and goes no further: it must not also close a dialog the table is in. */}
+      {filterable ? <div ref={setPopupHost} role="presentation" className={styles.popupHost} onKeyDown={(event) => { if (event.key === 'Escape' && api && !api.isDestroyed()) { event.stopPropagation(); api.hidePopupMenu(); } }} /> : null}
       {rows.length === 0 && emptyAction ? <div className={styles.action}><Button size="small" onClick={emptyAction.onClick}>{emptyAction.label}</Button></div> : null}
     </div>
   );

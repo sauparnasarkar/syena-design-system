@@ -668,3 +668,42 @@ export const AFilterWorksInATableInsideADialog: Story = {
     await waitFor(() => expect(args.onFilterChange).toHaveBeenLastCalledWith(expect.objectContaining({ active: true, shown: 3, loaded: 5 })));
   },
 };
+
+const closeSpy = fn();
+
+export const EscapeInAFilterClosesTheFilterAndNotTheDialog: Story = {
+  args: { filterable: true },
+  render: (args) => (
+    <Modal open onClose={closeSpy} title="Indicators">
+      <DataTable {...args} />
+    </Modal>
+  ),
+  play: async ({ canvasElement }) => {
+    closeSpy.mockClear();
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog');
+    await waitFor(() => expect(dialog.querySelector('.ag-row')).not.toBeNull(), { timeout: 10000 });
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Filter Indicator/ }));
+    const input = await within(dialog).findByRole('textbox', { name: /filter value/i });
+    await userEvent.type(input, 'emi');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(within(dialog).queryByRole('textbox', { name: /filter value/i })).toBeNull());
+    await expect(closeSpy).not.toHaveBeenCalled();
+  },
+};
+
+export const EscapeOnTheFilterButtonStillClosesTheDialog: Story = {
+  args: { filterable: true },
+  render: (args) => (
+    <Modal open onClose={closeSpy} title="Indicators">
+      <DataTable {...args} />
+    </Modal>
+  ),
+  play: async ({ canvasElement }) => {
+    closeSpy.mockClear();
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog');
+    await waitFor(() => expect(dialog.querySelector('.ag-row')).not.toBeNull(), { timeout: 10000 });
+    within(dialog).getByRole('button', { name: /^Filter Indicator/ }).focus();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(closeSpy).toHaveBeenCalled());
+  },
+};
