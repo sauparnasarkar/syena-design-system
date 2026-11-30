@@ -220,10 +220,10 @@ const settledHeight = async (el: HTMLElement) => {
   return last;
 };
 
-/** The button's box hangs a few pixels below the name's last line, and the grid counts that in the header: the most a header with no unit grows. */
+/** The button's box hangs a few pixels below the name's last line, and the header keeps room for it so the grid does not clip it: the most a filtered header grows. */
 const HANG = 4;
 
-export const HeadersWithoutAUnitGrowByNoMoreThanTheButtonsHang: Story = {
+export const HeadersWithoutAUnitGrowByNoMoreThanTheRoomForTheButton: Story = {
   render: () => (
     <div style={{ display: 'grid', gap: 'var(--syn-space-5)', padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}>
       <section aria-label="Plain"><DataTable<Models> columns={modelColumns} rows={modelRows} caption="Without filters" /></section>
@@ -236,5 +236,28 @@ export const HeadersWithoutAUnitGrowByNoMoreThanTheButtonsHang: Story = {
     const plain = await settledHeight(canvas.getByRole('region', { name: 'Plain' }));
     const filtered = await settledHeight(canvas.getByRole('region', { name: 'Filtered' }));
     await expect(filtered).toBeLessThanOrEqual(plain + HANG);
+  },
+};
+
+export const TheWholeOfEveryFilterButtonCanBeClicked: Story = {
+  render: () => (
+    <div style={{ padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}>
+      <DataTable<Models> columns={modelColumns} rows={modelRows} caption="With filters" filterable />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelectorAll('.ag-row').length).toBeGreaterThan(1));
+    await settledHeight(canvasElement);
+    // The buttons in view of the header: the table may scroll sideways, and a column beyond its edge is clipped.
+    const view = canvasElement.querySelector('.ag-root-wrapper')!.getBoundingClientRect();
+    const buttons = within(canvasElement).getAllByRole('button', { name: /^Filter / }).filter((button) => button.getBoundingClientRect().right < view.right && button.getBoundingClientRect().left > view.left);
+    await expect(buttons.length).toBeGreaterThan(3);
+    for (const button of buttons) {
+      const box = button.getBoundingClientRect();
+      const x = (box.left + box.right) / 2;
+      // The middle and the bottom edge of the box reach the button: nothing clips it, and the grid's rows below do not take its lower part. (Its top edge may meet the
+      // line of the name above it, where the box hangs into that line by a few pixels: a click there is the text's own.)
+      for (const y of [(box.top + box.bottom) / 2, box.bottom - 1]) await expect(document.elementFromPoint(x, y)?.closest('button')).toBe(button);
+    }
   },
 };
