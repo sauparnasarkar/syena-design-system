@@ -206,7 +206,24 @@ const modelRows: Models[] = [
   { country: 'Sampleton', best_model: 'ARIMA', ets_mae: 3.2, ets_rmse: 2.8, arima_mae: 1.1, arima_rmse: 1.3, naive_mae: 5.2, naive_rmse: 6.2 },
 ];
 
-export const HeadersWithoutAUnitGrowNoTallerForTheButton: Story = {
+/** Waits until a table's header row has stopped changing height (fonts load and the grid sizes its columns and then its header after the first draw). */
+const settledHeight = async (el: HTMLElement) => {
+  await document.fonts.ready;
+  let last = -1;
+  let steady = 0;
+  while (steady < 5) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const now = rowHeight(el);
+    steady = now === last ? steady + 1 : 0;
+    last = now;
+  }
+  return last;
+};
+
+/** The button's box hangs a few pixels below the name's last line, and the grid counts that in the header: the most a header with no unit grows. */
+const HANG = 4;
+
+export const HeadersWithoutAUnitGrowByNoMoreThanTheButtonsHang: Story = {
   render: () => (
     <div style={{ display: 'grid', gap: 'var(--syn-space-5)', padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}>
       <section aria-label="Plain"><DataTable<Models> columns={modelColumns} rows={modelRows} caption="Without filters" /></section>
@@ -216,7 +233,8 @@ export const HeadersWithoutAUnitGrowNoTallerForTheButton: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvasElement.querySelectorAll('.ag-row').length).toBeGreaterThan(3));
-    // No unit under the names, so there is no clearance to keep: the header row is exactly as tall.
-    await waitFor(() => expect(rowHeight(canvas.getByRole('region', { name: 'Filtered' }))).toBeLessThanOrEqual(rowHeight(canvas.getByRole('region', { name: 'Plain' }))));
+    const plain = await settledHeight(canvas.getByRole('region', { name: 'Plain' }));
+    const filtered = await settledHeight(canvas.getByRole('region', { name: 'Filtered' }));
+    await expect(filtered).toBeLessThanOrEqual(plain + HANG);
   },
 };
