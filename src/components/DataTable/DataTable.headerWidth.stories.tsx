@@ -197,3 +197,26 @@ export const AOneLineNameWithAUnitGrowsByNoMoreThanItsClearance: Story = {
     await waitFor(() => expect(rowHeight(canvas.getByRole('region', { name: 'Filtered' }))).toBeLessThanOrEqual(rowHeight(canvas.getByRole('region', { name: 'Plain' })) + 4));
   },
 };
+
+type Models = Record<string, unknown>;
+const modelNames = ['country', 'best_model', 'ets_mae', 'ets_rmse', 'arima_mae', 'arima_rmse', 'naive_mae', 'naive_rmse'];
+const modelColumns: DataTableColumn<Models>[] = modelNames.map((key) => ({ key, header: key.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') }));
+const modelRows: Models[] = [
+  { country: 'Exampleland', best_model: 'ETS', ets_mae: 12.512, ets_rmse: 14.2, arima_mae: 11.1, arima_rmse: 13.3, naive_mae: 20.2, naive_rmse: 22.2 },
+  { country: 'Sampleton', best_model: 'ARIMA', ets_mae: 3.2, ets_rmse: 2.8, arima_mae: 1.1, arima_rmse: 1.3, naive_mae: 5.2, naive_rmse: 6.2 },
+];
+
+export const HeadersWithoutAUnitGrowNoTallerForTheButton: Story = {
+  render: () => (
+    <div style={{ display: 'grid', gap: 'var(--syn-space-5)', padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}>
+      <section aria-label="Plain"><DataTable<Models> columns={modelColumns} rows={modelRows} caption="Without filters" /></section>
+      <section aria-label="Filtered"><DataTable<Models> columns={modelColumns} rows={modelRows} caption="With filters" filterable /></section>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvasElement.querySelectorAll('.ag-row').length).toBeGreaterThan(3));
+    // No unit under the names, so there is no clearance to keep: the header row is exactly as tall.
+    await waitFor(() => expect(rowHeight(canvas.getByRole('region', { name: 'Filtered' }))).toBeLessThanOrEqual(rowHeight(canvas.getByRole('region', { name: 'Plain' }))));
+  },
+};
