@@ -52,6 +52,9 @@ export function ValuesFilter<Row extends object>({ model, onModelChange, api, ce
     afterGuiAttached: () => root.current?.querySelector('input')?.focus(),
   });
 
+  // Clear is unavailable once it has cleared, so focus goes back to the search: left on a button that has just been disabled it would be lost to the page, and
+  // Escape would no longer reach the filter.
+  const focusSearch = () => root.current?.querySelector('input')?.focus();
   const choose = (next: Set<string>) => onModelChange(next.size === 0 ? null : { values: [...next] });
   const toggle = (value: string, on: boolean) => { const next = new Set(chosen); if (on) next.add(value); else next.delete(value); choose(next); };
   const status = [
@@ -65,7 +68,7 @@ export function ValuesFilter<Row extends object>({ model, onModelChange, api, ce
       <div className={styles.actions}>
         <Button size="small" variant="secondary" aria-label={`Select all, ${listed.length} shown`} disabled={listed.length === 0} onClick={() => choose(new Set([...chosen, ...listed.map((d) => d.value)]))}>Select all</Button>
         <Button size="small" variant="secondary" aria-label={`Select none, ${listed.length} shown`} disabled={listed.length === 0} onClick={() => choose(new Set([...chosen].filter((v) => !listed.some((d) => d.value === v))))}>Select none</Button>
-        <Button size="small" variant="ghost" disabled={!model && search === ''} onClick={() => { setSearch(''); onModelChange(null); }}>Clear</Button>
+        <Button size="small" variant="ghost" disabled={!model && search === ''} onClick={() => { setSearch(''); onModelChange(null); focusSearch(); }}>Clear</Button>
       </div>
       <p role="status" className={styles.status}>{status}</p>
       <div role="group" aria-label={`${label} values`} className={styles.list}>

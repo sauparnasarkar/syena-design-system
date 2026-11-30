@@ -50,8 +50,8 @@ const Pair = ({ width }: { width: string }) => (
 
 const rowHeight = (el: HTMLElement) => Math.max(...[...el.querySelectorAll<HTMLElement>('.ag-header-cell')].map((cell) => Math.round(cell.getBoundingClientRect().height)));
 const LINE = 18;
-/** A line, and the few pixels a filtered header's lines are set taller by and the clearance it keeps between its name and its unit. */
-const ALLOWED = LINE + 10;
+/** A line, and the few pixels of clearance a filtered header keeps between its name and its unit. */
+const ALLOWED = LINE + 4;
 
 /**
  * The button costs room, so a packed table cannot always keep every header on the lines it had; what it must keep is the header row and each header's own text
@@ -172,5 +172,28 @@ export const TheButtonKeepsItsMinimumTargetAndItsClearanceAtASmallerRootSize: St
     } finally {
       root.style.fontSize = before;
     }
+  },
+};
+
+type Short = { country: string; bau: number; ndc: number };
+const shortRows: Short[] = [{ country: 'Exampleland', bau: 12.5, ndc: 9.1 }, { country: 'Sampleton', bau: 3.2, ndc: 2.8 }];
+const shortColumns: DataTableColumn<Short>[] = [
+  { key: 'country', header: 'Country' },
+  { key: 'bau', header: 'BAU', unit: 'MtCO₂', numeric: true },
+  { key: 'ndc', header: 'NDC', unit: 'MtCO₂', numeric: true },
+];
+
+export const AOneLineNameWithAUnitGrowsByNoMoreThanItsClearance: Story = {
+  render: () => (
+    <div style={{ display: 'grid', gap: 'var(--syn-space-5)', padding: 'var(--syn-space-4)', width: '40rem' }}>
+      <section aria-label="Plain"><DataTable<Short> columns={shortColumns} rows={shortRows} caption="Without filters" /></section>
+      <section aria-label="Filtered"><DataTable<Short> columns={shortColumns} rows={shortRows} caption="With filters" filterable /></section>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvasElement.querySelectorAll('.ag-row').length).toBeGreaterThan(3));
+    // A short name over a unit, the commonest header of a table of measurements: the button costs its clearance and no more.
+    await waitFor(() => expect(rowHeight(canvas.getByRole('region', { name: 'Filtered' }))).toBeLessThanOrEqual(rowHeight(canvas.getByRole('region', { name: 'Plain' })) + 4));
   },
 };
