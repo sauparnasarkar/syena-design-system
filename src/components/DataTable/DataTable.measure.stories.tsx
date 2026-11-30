@@ -1,0 +1,71 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, waitFor } from 'storybook/test';
+import { DataTable, type DataTableColumn } from './DataTable';
+
+type Row = { name: string; amount: number; note: string };
+
+const meta: Meta<typeof DataTable<Row>> = { title: 'Data/DataTable column width', component: DataTable };
+export default meta;
+type Story = StoryObj<typeof DataTable<Row>>;
+
+const ready = (el: HTMLElement) => waitFor(() => expect(el.querySelector('.ag-row')).not.toBeNull(), { timeout: 10000 });
+/** Every cell's text fits its cell: nothing is cut off or runs under the next column. */
+const nothingClipped = (el: HTMLElement) => {
+  for (const cell of el.querySelectorAll<HTMLElement>('.ag-cell')) {
+    const text = cell.querySelector<HTMLElement>('span') ?? cell;
+    expect(Math.ceil(text.scrollWidth)).toBeLessThanOrEqual(Math.ceil(cell.clientWidth));
+  }
+};
+
+const columns: DataTableColumn<Row>[] = [
+  { key: 'name', header: 'Name' },
+  { key: 'amount', header: 'Amount', numeric: true },
+  { key: 'note', header: 'Note' },
+];
+
+// Thirty long values of narrow letters, and one that is short in characters and wide in pixels: a sample of the longest in characters would not include it.
+const narrow = Array.from({ length: 30 }, (_, i) => ({ name: `${'illliiiliilii'.repeat(2)}${String(i).padStart(2, 'l')}`, amount: i, note: 'ok' }));
+const rows: Row[] = [...narrow, { name: 'WWWWWWWWWW', amount: 1234567.5, note: 'wide' }];
+
+export const AValueShortInCharactersButWideInPixelsIsNotCutOff: Story = {
+  args: { columns, rows, caption: 'Names of very different widths. Illustrative values.', maxVisibleRows: 40 },
+  decorators: [(Story) => <div style={{ padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const wide = [...canvasElement.querySelectorAll<HTMLElement>('.ag-cell')].find((cell) => cell.textContent === 'WWWWWWWWWW');
+    await expect(wide).toBeDefined();
+    nothingClipped(canvasElement);
+    // The word is not split across lines either: its cell is one line tall.
+    await expect(Math.round(wide!.getBoundingClientRect().height)).toBeLessThanOrEqual(Math.round(canvasElement.querySelector<HTMLElement>('.ag-row')!.getBoundingClientRect().height) + 1);
+  },
+};
+
+const many: Row[] = Array.from({ length: 20_000 }, (_, i) => ({ name: `Fund ${i}`, amount: i * 1000.5, note: i % 7 === 0 ? 'Reported late in the period' : 'ok' }));
+export const TheWidthIsMeasuredFromASampleAndNotFromEveryCell: Story = {
+  args: { columns, rows: many, caption: 'Twenty thousand rows. Illustrative values.', maxVisibleRows: 10 },
+  decorators: [(Story) => <div style={{ padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    // Only the cells' own measurements are counted: the grid draws a screenful of rows and each measure is one call; measuring every cell would be over a hundred thousand.
+    const before = measured;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect(measured).toBe(before);
+    await expect(measured).toBeLessThan(500);
+  },
+  beforeEach: () => {
+    measured = 0;
+    const original = CanvasRenderingContext2D.prototype.measureText;
+    CanvasRenderingContext2D.prototype.measureText = function (this: CanvasRenderingContext2D, text: string) { measured += 1; return original.call(this, text); };
+    return () => { CanvasRenderingContext2D.prototype.measureText = original; };
+  },
+};
+let measured = 0;
+
+export const NothingIsCutOffInATableOfOrdinaryValues: Story = {
+  args: { columns, rows: [{ name: 'Growth Fund of Example', amount: 1250.5, note: 'Reported' }, { name: 'Example Equity ETF', amount: 3200, note: 'Late' }], caption: 'Two rows. Illustrative values.' },
+  decorators: [(Story) => <div style={{ padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    nothingClipped(canvasElement);
+  },
+};

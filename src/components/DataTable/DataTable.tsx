@@ -4,6 +4,7 @@ import { gridRowHeight, type GridDensity } from '../../grid/params';
 import { numericColumn, ThemedGrid } from '../../grid/ThemedGrid';
 import { ValuesFilter } from '../../grid/ValuesFilter';
 import { neutraliseCsvCell } from '../../lib/csv';
+import { distinctWords, longestNumbers, widestSample } from '../../lib/widestText';
 import { formatFigure } from '../Figure/Figure';
 import { useWidth } from '../../hooks/useWidth';
 import { useResolvedTokens } from '../../theme/SynThemeProvider';
@@ -193,15 +194,17 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     // A little slack, since the ruler and the grid round glyph advances differently.
     const slack = (n: number) => Math.ceil(n * 1.03) + pad + 2;
     const longestWord = (texts: string[], font: string) => Math.max(0, ...texts.flatMap((x) => x.split(/\s+/)).map((w) => textWidth(w, font)));
+    // A column's width is measured from the strings that can be its widest, not from every cell: the time taken would grow with the rows. The headers are few and all measured.
+    const widest = (strings: string[], font: string) => Math.max(0, ...strings.map((x) => textWidth(x, font)));
     const headerFont = `600 ${ui}`;
     const info = columns.map((col) => {
       const texts = rows.map((row) => cellText(col, row));
       const cellFont = col.numeric ? figure : ui;
       // Whole text: the widest cell. Never narrower than the longest word anywhere in the column, header included.
-      const whole = Math.max(0, ...texts.map((x) => textWidth(x, cellFont)));
+      const whole = widest(col.numeric ? longestNumbers(texts) : widestSample(texts), cellFont);
       // A column with a filter keeps the room its header had without one, so the button does not make the name wrap a line further.
       const reserve = filterable && col.filterable !== false ? filterButton : 0;
-      const word = Math.max(longestWord(texts, cellFont), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
+      const word = Math.max(col.numeric ? whole : widest(widestSample(distinctWords(texts)), cellFont), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
             // Wide cells set the width: the button's room is added to theirs, so the header keeps the room it had without a filter.
       return { whole: slack(Math.max(whole + reserve, word)), word: slack(word) };
     });
