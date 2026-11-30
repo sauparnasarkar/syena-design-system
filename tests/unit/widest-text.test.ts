@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { distinctWords, isPlain, SAMPLE_SIZE, summedWidth, widestCandidates } from '../../src/lib/widestText';
+import { BATCH_SIZE, distinctWords, isPlain, summedWidth, widestWidth } from '../../src/lib/widestText';
 
 // A face in which a few characters are wide and most are narrow, as a real one is (the numbers are in em).
-const widths: Record<string, number> = { W: 1.0, M: 0.9, i: 0.25, l: 0.25, '日': 1.0, '1': 0.55 };
+const widths: Record<string, number> = { W: 1.0, M: 0.9, i: 0.25, l: 0.25, '日': 1.0, '1': 0.55, A: 0.7, V: 0.7 };
 const widthOf = (character: string) => widths[character] ?? 0.55;
+/** A measure that is the summed widths, less 0.15 em for each "AV" pair (kerning), and counts how many strings it was asked for. */
+const kerned = () => {
+  const asked: string[] = [];
+  const measure = (batch: string[]) => batch.map((text) => { asked.push(text); return summedWidth(text, widthOf) - 0.15 * (text.match(/AV/g)?.length ?? 0); });
+  return { measure, asked };
+};
 const family = '👩‍👩‍👧‍👦';
 const arabic = 'ب'.repeat(20);
 
 describe('isPlain', () => {
   it('takes text drawn character by character as plain', () => {
-    for (const text of ['Growth Fund of Example', 'Δ Value ($)', 'Москва', '日本語', '12,345.6', '−1.5%', '😀']) expect(isPlain(text)).toBe(true);
+    for (const text of ['Growth Fund of Example', 'Δ Value ($)', 'Москва', '日本語', '12,345.6', '−1.5%', '😀', 'é']) expect(isPlain(text)).toBe(true);
   });
 
   it('takes joined, combining and contextually shaped text as shaped', () => {
@@ -17,59 +23,70 @@ describe('isPlain', () => {
   });
 });
 
-describe('widestCandidates', () => {
-  it('keeps a value that is short in characters but wide in pixels over longer ones of narrow letters', () => {
+describe('widestWidth', () => {
+  it('finds a value that is short in characters but wide in pixels among longer ones of narrow letters', () => {
     const narrow = Array.from({ length: 60 }, (_, i) => `illilliilli${String(i).padStart(2, 'l')}`);
-    const sample = widestCandidates([...narrow, 'MMMMMMMM'], widthOf);
-    expect(sample).toHaveLength(SAMPLE_SIZE);
-    expect(sample).toContain('MMMMMMMM');
-    const byLength = [...new Set([...narrow, 'MMMMMMMM'])].sort((a, b) => b.length - a.length).slice(0, SAMPLE_SIZE);
-    expect(byLength).not.toContain('MMMMMMMM');
+    const { measure } = kerned();
+    expect(widestWidth([...narrow, 'MMMMMMMM'], { widthOf, measure })).toBeCloseTo(summedWidth('MMMMMMMM', widthOf));
   });
 
-  it('keeps a wide word that arrives after a full sample of strings of a wide script', () => {
-    const script = Array.from({ length: 26 }, (_, i) => `日日日日日日日日日日日${String.fromCharCode(97 + i)}`);
-    expect(new Set(script).size).toBe(26);
-    const sample = widestCandidates([...script, 'WWWWWWWWWWWWWWW'], widthOf);
-    expect(sample).toHaveLength(SAMPLE_SIZE);
-    expect(sample).toContain('WWWWWWWWWWWWWWW');
+  it('finds a wide word that arrives after many strings of a wide script', () => {
+    const script = Array.from({ length: 60 }, (_, i) => `日日日日日日日日日日日${String(i).padStart(2, '0')}`);
+    const { measure } = kerned();
+    expect(widestWidth([...script, 'W'.repeat(20)], { widthOf, measure })).toBeCloseTo(20);
   });
 
-  it('measures every joined-emoji string whole, so twenty of them cannot displace a wider word', () => {
-    const shaped = Array.from({ length: 20 }, (_, i) => `${family.repeat(6)}${String(i).padStart(2, '0')}`);
-    const sample = widestCandidates([...shaped, 'W'.repeat(20)], widthOf);
-    for (const text of shaped) expect(sample).toContain(text);
-    expect(sample).toContain('W'.repeat(20));
+  it('finds the widest string when kerning makes many strings sum wider than they draw', () => {
+    // Twenty-five strings of kerned pairs sum to about 29 em but draw about 21 em; a later one without pairs sums the same and draws 28 em.
+    const kernedStrings = Array.from({ length: 25 }, (_, i) => `${'AV'.repeat(20)}${String(i).padStart(2, '0')}`);
+    const wide = `${'A'.repeat(20)}${'V'.repeat(20)}00`;
+    const { measure } = kerned();
+    expect(summedWidth(kernedStrings[0], widthOf)).toBeGreaterThan(summedWidth(wide, widthOf) - 0.2);
+    // The one pair where the As meet the Vs is kerned too.
+    expect(widestWidth([...kernedStrings, wide], { widthOf, measure })).toBeCloseTo(summedWidth(wide, widthOf) - 0.15);
   });
 
-  it('measures every string of a script that joins its letters whole, so twenty of them cannot displace a wider word', () => {
-    const joined = Array.from({ length: 20 }, (_, i) => `${arabic}${String(i).padStart(2, '0')}`);
-    const sample = widestCandidates([...joined, 'W'.repeat(18)], widthOf);
-    for (const text of joined) expect(sample).toContain(text);
-    expect(sample).toContain('W'.repeat(18));
+  it('measures every shaped string whole, so twenty-five of them cannot displace a wider word', () => {
+    // A joined sequence is drawn narrow (a tenth of an em a character here), though its characters summed would be wide.
+    const shaped = Array.from({ length: 25 }, (_, i) => `${family.repeat(6)}${String(i).padStart(2, '0')}`);
+    const asked: string[] = [];
+    const measure = (batch: string[]) => batch.map((text) => { asked.push(text); return isPlain(text) ? summedWidth(text, widthOf) : text.length * 0.1; });
+    expect(widestWidth([...shaped, 'W'.repeat(20)], { widthOf, measure })).toBeCloseTo(20);
+    for (const text of shaped) expect(asked).toContain(text);
+  });
+
+  it('measures every string of a script that joins its letters whole', () => {
+    const joined = Array.from({ length: 25 }, (_, i) => `${arabic}${String(i).padStart(2, '0')}`);
+    const { measure, asked } = kerned();
+    widestWidth([...joined, 'W'.repeat(18)], { widthOf, measure });
+    for (const text of joined) expect(asked).toContain(text);
+  });
+
+  it('does not throw for a very large shaped column', () => {
+    const many = Array.from({ length: 200_000 }, (_, i) => `اسم ${i}`);
+    expect(widestWidth(many, { widthOf, measure: (batch) => batch.map((text) => text.length) })).toBe(`اسم 199999`.length);
+  });
+
+  it('measures only a handful of strings when the sums and the true widths agree', () => {
+    const rows = Array.from({ length: 50_000 }, (_, i) => `Fund ${i}`);
+    const { measure, asked } = kerned();
+    widestWidth(rows, { widthOf, measure });
+    expect(asked.length).toBeLessThanOrEqual(BATCH_SIZE * 2);
   });
 
   it('ranks by what a custom format wrote, not by whether it looks like a number', () => {
-    expect(widestCandidates(['111111111', 'WWWWWWWW', '1'], widthOf, 1)).toEqual(['WWWWWWWW']);
+    expect(widestWidth(['111111111', 'WWWWWWWW', '1'], { widthOf, measure: kerned().measure })).toBeCloseTo(8);
   });
 
-  it('is exact when there are fewer strings than the limit', () => {
-    expect(widestCandidates(['b', 'aaa', 'b', ''], widthOf).sort()).toEqual(['aaa', 'b']);
+  it('is exact when there are few strings, and ignores empty ones and repeats', () => {
+    expect(widestWidth(['b', 'aaa', 'b', ''], { widthOf, measure: kerned().measure })).toBeCloseTo(summedWidth('aaa', widthOf));
+    expect(widestWidth([], { widthOf, measure: kerned().measure })).toBe(0);
   });
 
   it('measures each distinct string once however many rows have it', () => {
-    expect(widestCandidates(Array.from({ length: 5000 }, () => 'Mutual fund'), widthOf)).toEqual(['Mutual fund']);
-  });
-
-  it('handles a hundred thousand strings without spreading them into a call', () => {
-    const texts = Array.from({ length: 120_000 }, (_, i) => `row ${i}`);
-    expect(widestCandidates(texts, widthOf)).toHaveLength(SAMPLE_SIZE);
-  });
-
-  it('asks for each character\'s width once per character of the string', () => {
-    let asked = 0;
-    summedWidth('abc', (character) => { asked += 1; return character.length; });
-    expect(asked).toBe(3);
+    const { measure, asked } = kerned();
+    widestWidth(Array.from({ length: 5000 }, () => 'Mutual fund'), { widthOf, measure });
+    expect(asked).toEqual(['Mutual fund']);
   });
 });
 

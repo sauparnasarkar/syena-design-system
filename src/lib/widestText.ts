@@ -1,22 +1,22 @@
 /**
- * Which strings of a column can be the widest, so that only those are measured whole on the canvas. Measuring every cell costs time in proportion to the rows:
- * tens of thousands of rows take a visible part of a second, and more under a throttled processor.
+ * The widest string of a column, found without measuring every cell on the canvas. Measuring every cell costs time in proportion to the rows: tens of thousands of
+ * rows take a visible part of a second, and more under a throttled processor.
  *
  * Two kinds of string. A *plain* string is drawn character by character (Latin, Greek, Cyrillic, Chinese, Japanese and Korean text, digits, punctuation and
- * single symbols), so its width is the sum of its characters' widths, each measured once in the column's face, apart from kerning of a pixel or two: the plain
- * strings of greatest summed width are the candidates. Any other string is *shaped*: letters that join (Arabic, Hebrew, Indic and South-East Asian scripts), marks
- * and accents that combine, emoji joined into one glyph. Its width is not the sum of its parts, and no sum is a safe bound, so every shaped string is a
- * candidate and is measured whole.
+ * single symbols), so its width is its characters' widths summed, each character measured once in the column's face, less the kerning between pairs (which seldom
+ * widens). The plain strings are taken widest-sum first and measured whole in batches; once the next string's sum is no more than the widest measured width (plus a
+ * hair for rounding), no string left can be wider and the search stops. Any other string is *shaped*: letters that join (Arabic, Hebrew, Indic and South-East Asian
+ * scripts), marks and accents that combine, emoji joined into one glyph. Its width is not the sum of its parts, so every shaped string is measured whole.
  */
 
-/** How many plain strings a column's width is measured from. */
-export const SAMPLE_SIZE = 20;
+/** How many strings are measured at a time. */
+export const BATCH_SIZE = 20;
 
 const PLAIN = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{N}\p{P}\p{S}\p{Zs}]*$/u;
 // Symbols that combine with their neighbour: a skin tone, a flag's regional indicators, an emoji's tag characters.
 const COMBINING_SYMBOL = /[\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\u{E0020}-\u{E007F}]/u;
 
-/** Whether a string is drawn character by character, so that its width is the sum of its characters'. */
+/** Whether a string is drawn character by character, so that its width is the sum of its characters', less kerning. */
 export function isPlain(text: string): boolean {
   return PLAIN.test(text) && !COMBINING_SYMBOL.test(text);
 }
@@ -28,36 +28,38 @@ export function summedWidth(text: string, widthOf: (character: string) => number
   return width;
 }
 
-/** The `limit` distinct strings of greatest summed width, widest first. Empty strings are not candidates. */
-function widestPlain(texts: Iterable<string>, widthOf: (character: string) => number, limit: number): string[] {
-  const best: Array<{ text: string; width: number }> = [];
-  let floor = -1;
-  for (const text of texts) {
-    const width = summedWidth(text, widthOf);
-    if (best.length >= limit && width < floor) continue;
-    best.push({ text, width });
-    if (best.length >= limit * 2) {
-      best.sort((a, b) => b.width - a.width);
-      best.length = limit;
-      floor = best[limit - 1].width;
-    }
-  }
-  best.sort((a, b) => b.width - a.width);
-  return best.slice(0, limit).map((entry) => entry.text);
+export interface WidestOptions {
+  /** Each character's own width, for ranking the plain strings. */
+  widthOf: (character: string) => number;
+  /** The true widths of some strings, in order, as drawn (one layout for a batch where the measure is the page's). */
+  measure: (texts: string[]) => number[];
 }
 
+const maximum = (widths: number[], from: number) => widths.reduce((most, width) => (width > most ? width : most), from);
+
 /**
- * The strings to measure whole to find a column's widest: every shaped string, and the `limit` plain strings of greatest summed width. A string that is short in
- * characters but wide in pixels ("MMMM") ranks above a longer one of narrow letters, because the ranking is by width and not by length.
+ * The width of the widest of some strings. Every shaped string is measured whole; plain strings widest-sum first, until the next one's sum cannot beat the widest
+ * measured so far: the search is exact up to a hair of rounding, and measures a handful of strings when sums and true widths agree (a tenth of a pixel of
+ * kerning), more when they differ by a lot (a string of kerned pairs), and never spreads the strings into a call, so any number of them is safe.
  */
-export function widestCandidates(texts: Iterable<string>, widthOf: (character: string) => number, limit: number = SAMPLE_SIZE): string[] {
-  const plain: string[] = [];
+export function widestWidth(texts: Iterable<string>, { widthOf, measure }: WidestOptions): number {
+  const plain: Array<{ text: string; sum: number }> = [];
   const shaped: string[] = [];
   for (const text of new Set(texts)) {
     if (text === '') continue;
-    (isPlain(text) ? plain : shaped).push(text);
+    if (isPlain(text)) plain.push({ text, sum: summedWidth(text, widthOf) });
+    else shaped.push(text);
   }
-  return [...shaped, ...widestPlain(plain, widthOf, limit)];
+  let widest = 0;
+  for (let at = 0; at < shaped.length; at += BATCH_SIZE) widest = maximum(measure(shaped.slice(at, at + BATCH_SIZE)), widest);
+  plain.sort((a, b) => b.sum - a.sum);
+  let at = 0;
+  while (at < plain.length && plain[at].sum > widest * 1.005 + 1) {
+    const batch = plain.slice(at, at + BATCH_SIZE);
+    widest = maximum(measure(batch.map((entry) => entry.text)), widest);
+    at += BATCH_SIZE;
+  }
+  return widest;
 }
 
 /** The distinct words of some strings, split at spaces as a header or a label wraps. */

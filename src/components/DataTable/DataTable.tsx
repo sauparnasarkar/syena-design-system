@@ -4,7 +4,7 @@ import { gridRowHeight, type GridDensity } from '../../grid/params';
 import { numericColumn, ThemedGrid } from '../../grid/ThemedGrid';
 import { ValuesFilter } from '../../grid/ValuesFilter';
 import { neutraliseCsvCell } from '../../lib/csv';
-import { distinctWords, widestCandidates } from '../../lib/widestText';
+import { distinctWords, widestWidth } from '../../lib/widestText';
 import { formatFigure } from '../Figure/Figure';
 import { useWidth } from '../../hooks/useWidth';
 import { useResolvedTokens } from '../../theme/SynThemeProvider';
@@ -74,6 +74,28 @@ const textWidth = (text: string, font: string) => {
   if (!ruler) return text.length * 8;
   ruler.font = font;
   return Math.ceil(ruler.measureText(text).width);
+};
+
+/**
+ * The widths of some strings as the cells draw them, found by laying them out in a hidden element with the cells' own font settings. The canvas ruler cannot apply a
+ * face's font features, and figures are drawn with tabular digits, whose kerning against their neighbours differs from proportional ones. One layout for a batch.
+ */
+const laidOutWidths = (host: HTMLElement, texts: string[], css: string): number[] => {
+  const box = document.createElement('div');
+  box.setAttribute('aria-hidden', 'true');
+  box.style.cssText = `position:absolute;inset-inline-start:0;top:0;visibility:hidden;pointer-events:none;white-space:nowrap;${css}`;
+  for (const text of texts) {
+    const part = document.createElement('span');
+    part.style.display = 'block';
+    part.style.inlineSize = 'max-content';
+    part.textContent = text;
+    box.append(part);
+  }
+  host.append(box);
+  // A host with no layout (a test with no browser) measures nothing: fall back to the canvas ruler's own stand-in.
+  const widths = Array.from(box.children, (part, i) => Math.ceil(part.getBoundingClientRect().width) || texts[i].length * 8);
+  box.remove();
+  return widths;
 };
 
 /** Each character's own width in a face, measured once, unrounded: what a column's plain strings are ranked by (see `widestCandidates`). */
@@ -182,6 +204,9 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
   const rememberOpener = useCallback((columnId: string) => { filterOpener.current = columnId; }, []);
   const t = useResolvedTokens(tokenNames);
   const [wrap, width] = useWidth<HTMLDivElement>();
+  // The table's own element, which the column widths are laid out in (see `laidOutWidths`); a ref cannot be read while rendering.
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useEffect(() => setHost(wrap.current), [wrap]);
   // Puts focus back on the button that opened the filter, now and once more after the grid has finished closing it (it moves focus to the header cell).
   const returnFocus = useCallback(() => {
     // Found by comparing the attribute and not by a selector built from the key: a column key can hold any character, and the grid writes it into its own attributes escaped.
@@ -214,27 +239,26 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     const slack = (n: number) => Math.ceil(n * 1.03) + pad + 2;
     const longestWord = (texts: string[], font: string) => Math.max(0, ...texts.flatMap((x) => x.split(/\s+/)).map((w) => textWidth(w, font)));
     // A column's width is measured from the strings that can be its widest, not from every cell: the time taken would grow with the rows. The headers are few and all measured.
-    const widest = (strings: string[], font: string) => Math.max(0, ...strings.map((x) => textWidth(x, font)));
     const headerFont = `600 ${ui}`;
     const info = columns.map((col) => {
       const texts = rows.map((row) => cellText(col, row));
       const cellFont = col.numeric ? figure : ui;
       // Whole text: the widest cell. Never narrower than the longest word anywhere in the column, header included.
-      // Ranked by real character widths, whatever a column's `format` writes (a numeric column can be written as words).
-      let advance = advanceIn(cellFont);
-      // The figure face is drawn with tabular digits (every digit as wide as the widest), which the canvas does not apply: a number is ranked and measured with
-      // each digit as the widest digit, so a long number of narrow digits is not taken for a short one.
-      let tabular = (text: string) => text;
+      // The strings that can be the widest are found by their characters' real widths, whatever a column's `format` writes (a numeric column can be written as words), and
+      // measured whole. Figures are drawn with tabular digits (every digit as wide as the widest), which the canvas does not apply: they are ranked with each digit as the
+      // widest digit and measured by laying them out with the cells' own font settings.
+      let widthOf = advanceIn(cellFont);
+      let measure = (batch: string[]) => batch.map((x) => textWidth(x, cellFont));
       if (col.numeric) {
-        const proportional = advance;
+        const proportional = widthOf;
         const digit = [...'0123456789'].reduce((widestSoFar, d) => (proportional(d) > proportional(widestSoFar) ? d : widestSoFar), '0');
-        advance = (character) => proportional(/[0-9]/.test(character) ? digit : character);
-        tabular = (text) => text.replace(/[0-9]/g, digit);
+        widthOf = (character) => proportional(/[0-9]/.test(character) ? digit : character);
+        if (host) measure = (batch) => laidOutWidths(host, batch, `font-family:var(--syn-family-figure);font-size:${size}px;font-weight:500;font-feature-settings:var(--syn-figure-feature-settings);`);
       }
-      const whole = widest(widestCandidates(texts, advance).map(tabular), cellFont);
+      const whole = widestWidth(texts, { widthOf, measure });
       // A column with a filter keeps the room its header had without one, so the button does not make the name wrap a line further.
       const reserve = filterable && col.filterable !== false ? filterButton : 0;
-      const word = Math.max(widest(widestCandidates(distinctWords(texts), advance).map(tabular), cellFont), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
+      const word = Math.max(widestWidth(distinctWords(texts), { widthOf, measure }), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
             // Wide cells set the width: the button's room is added to theirs, so the header keeps the room it had without a filter.
       return { whole: slack(Math.max(whole + reserve, word)), word: slack(word) };
     });
@@ -285,7 +309,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       return { ...base, flex: info[i].whole, minWidth: min };
     });
     return { defs, scrolls: total > width };
-  }, [columns, rows, t, width, fontsReady, filterable, rememberOpener]);
+  }, [columns, rows, t, width, fontsReady, filterable, rememberOpener, host]);
 
   // Row heights follow the wrapped labels, so they are measured again whenever the columns change width,
   // the rows change, or a face finishes loading; the grid then re-fits its height to the new rows.

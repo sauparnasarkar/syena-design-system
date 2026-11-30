@@ -129,3 +129,25 @@ export const ALongNumberOfNarrowDigitsIsMeasuredAsDrawn: StoryObj<typeof DataTab
     nothingClipped(canvasElement);
   },
 };
+
+// A figure format that writes digits next to letters: tabular digits kern against letters differently from the widest proportional digit, so the width has to come from
+// laying the text out as the cell draws it.
+type Mixed = { name: string; value: number };
+const mixedRows: Mixed[] = [...Array.from({ length: 6 }, (_, i) => ({ name: `row ${i}`, value: i })), { name: 'long', value: 99 }];
+export const FiguresNextToLettersAreMeasuredAsTheCellDrawsThem: StoryObj<typeof DataTable<Mixed>> = {
+  render: () => (
+    <div style={{ padding: 'var(--syn-space-4)', width: '24rem' }}>
+      <DataTable<Mixed>
+        columns={[{ key: 'name', header: 'Name' }, { key: 'value', header: 'Value', numeric: true, format: (v) => '0f'.repeat(v === 99 ? 20 : 5) }]}
+        rows={mixedRows}
+        caption="Values written as digits and letters. Illustrative values."
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const long = [...canvasElement.querySelectorAll<HTMLElement>('.ag-cell')].find((cell) => cell.textContent === '0f'.repeat(20));
+    await expect(long).toBeDefined();
+    nothingClipped(canvasElement);
+  },
+};
