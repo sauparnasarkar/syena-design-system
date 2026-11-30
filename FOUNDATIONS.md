@@ -1769,6 +1769,14 @@ with named values; there are no colour-named variants.
 - **Tokens.** `accent-fill`, `border-emphasis`, `text-primary`, `text-muted`, `focus-ring`.
 - **Accessibility.** A native checkbox with `role="switch"`; Space toggles; the label is required.
 
+#### Checkbox
+
+- **Purpose and props.** One choice in a list of choices, ticked or not. Props: `checked`, `onChange(checked)`, `label`, `description`, `indeterminate` and `disabled`. `label` is required. A setting that takes effect at once is a `Toggle`.
+- **Anatomy.** A box of `space(5)` with the label at the end. Ticked is an `accent-fill` box with a check mark; mixed (`indeterminate`) is an `accent-fill` box with a bar; unticked is a `border-emphasis` outline. State is never carried by colour alone. On a touch device the row is `control-height-touch` tall and the whole row is the target.
+- **States.** Unticked, ticked, mixed, hover, focus, disabled.
+- **Tokens.** `accent-fill`, `accent-hover`, `border-emphasis`, `text-on-accent`, `surface-sunken`, `text-secondary`, `text-muted`, `focus-ring`.
+- **Accessibility.** A native `checkbox`; Space ticks it; the mixed state is the element's own `indeterminate` property, which is what a screen reader announces, and activating a mixed box reports `true`. The description is read with the box. Boxes that belong together sit in a `group` with a name, which is the consumer's.
+
 #### Pagination
 
 - **Purpose and props.** Page through a long table. Props: `page` (1-based), `pageCount`, `onChange(page)`, `siblingCount`, `compact` and `label`.
