@@ -175,9 +175,14 @@ function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, co
       setOwnLine((box.top + box.bottom) / 2 > last.bottom);
     };
     check();
+    // A reflow does not always change the line's own size (a face that finishes loading can move the button onto a line of its own while the box stays as big), so the
+    // header around it is watched too, and the check is run again when a face has loaded.
     const observer = new ResizeObserver(check);
     observer.observe(line);
-    return () => observer.disconnect();
+    if (line.parentElement) observer.observe(line.parentElement);
+    if (line.parentElement?.parentElement) observer.observe(line.parentElement.parentElement);
+    document.fonts.addEventListener('loadingdone', check);
+    return () => { observer.disconnect(); document.fonts.removeEventListener('loadingdone', check); };
   }, [filterable, displayName]);
   return (
     <div role="presentation" className={[styles.header, numeric ? styles.numeric : ''].join(' ')} onClick={(event) => progressSort(event.shiftKey)}>

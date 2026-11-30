@@ -267,8 +267,8 @@ type Wrapped = { country: string; rows: number; forecast: number };
 const wrappedRows: Wrapped[] = [{ country: 'Exampleland', rows: 1234, forecast: 56.7 }, { country: 'Sampleton', rows: 98, forecast: 3.2 }];
 const wrappedColumns: DataTableColumn<Wrapped>[] = [
   { key: 'country', header: 'Country' },
-  { key: 'rows', header: 'Rows with data', numeric: true },
-  { key: 'forecast', header: '2030 Forecast', unit: 'MtCO₂', numeric: true },
+  { key: 'rows', header: 'Rows recorded', numeric: true },
+  { key: 'forecast', header: 'Total emissions', unit: 'MtCO₂', numeric: true },
 ];
 
 /** The last line of each header's name, and the button, for every header that has both. */
@@ -281,8 +281,11 @@ const buttonAndName = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(
   return [{ button, last: rects[rects.length - 1], glyph: button.querySelector('svg')!.getBoundingClientRect(), unit }];
 });
 
+// The header's text is held to a width in which no last word of a name can share its line with the button, whatever face the browser draws it in: a name that
+// wraps onto a last line of two words (its width depends on the font) is not needed to put the button on a line of its own.
 const WrappedPair = ({ density }: { density: 'compact' | 'comfortable' }) => (
-  <div style={{ padding: 'var(--syn-space-4)', width: '19rem' }}>
+  <div style={{ padding: 'var(--syn-space-4)', width: '24rem' }}>
+    <style>{'[class*="headerText"] { max-inline-size: 4.5rem; }'}</style>
     <DataTable<Wrapped> columns={wrappedColumns} rows={wrappedRows} caption="Columns too narrow for a name and its button on one line" filterable density={density} />
   </div>
 );
