@@ -32,18 +32,18 @@ const headerHeights = (el: HTMLElement) => new Map([...el.querySelectorAll<HTMLE
 /** The same table twice, once with filters and once without, at one width. */
 const Pair = ({ width }: { width: string }) => (
   <div style={{ display: 'grid', gap: 'var(--syn-space-5)', padding: 'var(--syn-space-4)', width }}>
-    <div data-testid="plain"><DataTable<Row> columns={columns} rows={rows} caption="Without filters" /></div>
-    <div data-testid="filtered"><DataTable<Row> columns={columns} rows={rows} caption="With filters" filterable /></div>
+    <section aria-label="Plain"><DataTable<Row> columns={columns} rows={rows} caption="Without filters" /></section>
+    <section aria-label="Filtered"><DataTable<Row> columns={columns} rows={rows} caption="With filters" filterable /></section>
   </div>
 );
 
 const noTallerWithFilters = async (canvasElement: HTMLElement) => {
   const canvas = within(canvasElement);
-  await ready(canvas.getByTestId('plain'));
-  await ready(canvas.getByTestId('filtered'));
+  await ready(canvas.getByRole('region', { name: 'Plain' }));
+  await ready(canvas.getByRole('region', { name: 'Filtered' }));
   await waitFor(() => {
-    const plain = headerHeights(canvas.getByTestId('plain'));
-    const filtered = headerHeights(canvas.getByTestId('filtered'));
+    const plain = headerHeights(canvas.getByRole('region', { name: 'Plain' }));
+    const filtered = headerHeights(canvas.getByRole('region', { name: 'Filtered' }));
     const shared = [...plain.keys()].filter((id) => filtered.has(id));
     expect(shared.length).toBeGreaterThan(1);
     // Filter buttons take their own room: no header wraps to another line because of them.
