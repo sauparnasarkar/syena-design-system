@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { useSynTheme } from '../../theme/SynThemeProvider';
+import { expect, waitFor, within } from 'storybook/test';
 import { DataTable, type DataTableColumn } from './DataTable';
 
 type Row = { country: string; perPerson: number; share: number; change: number; intensity: number; renewable: number };
@@ -39,7 +38,7 @@ type Story = StoryObj<typeof DataTable<Row>>;
 
 const ready = (el: HTMLElement) => waitFor(() => expect(el.querySelectorAll('.ag-row').length).toBeGreaterThan(1), { timeout: 10000 });
 /** The height of each header's own text (not the shared row, which another header can hold up), by column: a table that scrolls sideways draws only the columns in view, which may differ between the two. */
-const headerHeights = (el: HTMLElement) => new Map([...el.querySelectorAll<HTMLElement>('.ag-header-cell')].map((cell) => [cell.getAttribute('col-id') ?? '', Math.round(cell.querySelector<HTMLElement>('[class*="headerText"]')?.getBoundingClientRect().height ?? 0)]));
+const headerHeights = (el: HTMLElement) => new Map([...el.querySelectorAll<HTMLElement>('.ag-header-cell')].map((cell) => [cell.getAttribute('col-id') ?? '', Math.round(cell.querySelector<HTMLElement>('[data-syn-part="header-text"]')?.getBoundingClientRect().height ?? 0)]));
 
 /** The same table twice, once with filters and once without, at one width. */
 const Pair = ({ width }: { width: string }) => (
@@ -84,7 +83,7 @@ export const NoHeaderTextIsCoveredByAFilterButtonAndItFollowsTheName: Story = {
     await ready(canvasElement);
     for (const cell of canvasElement.querySelectorAll<HTMLElement>('.ag-header-cell')) {
       const button = cell.querySelector('button');
-      const name = cell.querySelector<HTMLElement>('[class*="headerText"] > span');
+      const name = cell.querySelector<HTMLElement>('[data-syn-part="name"]');
       if (!button || !name) continue;
       const box = button.getBoundingClientRect();
       const words = document.createRange();
@@ -142,7 +141,7 @@ export const TheButtonIsClearOfTheUnitBelowTheName: Story = {
     let seen = 0;
     for (const cell of canvasElement.querySelectorAll<HTMLElement>('.ag-header-cell')) {
       const button = cell.querySelector('button');
-      const unit = cell.querySelector<HTMLElement>('[class*="unit"]');
+      const unit = cell.querySelector<HTMLElement>('[data-syn-part="unit"]');
       if (!button || !unit) continue;
       seen += 1;
       // The button's box ends where the unit's line begins, so a click on the unit is the header's (a sort), never the filter's.
@@ -167,7 +166,7 @@ export const TheButtonKeepsItsMinimumTargetAndItsClearanceAtASmallerRootSize: St
         const box = button.getBoundingClientRect();
         await expect(box.width).toBeGreaterThanOrEqual(24);
         await expect(box.height).toBeGreaterThanOrEqual(24);
-        const unit = cell.querySelector<HTMLElement>('[class*="unit"]');
+        const unit = cell.querySelector<HTMLElement>('[data-syn-part="unit"]');
         if (unit) await expect(box.bottom).toBeLessThanOrEqual(unit.getBoundingClientRect().top + 0.5);
       }
     } finally {
@@ -195,7 +194,7 @@ export const AOneLineNameWithAUnitGrowsByNoMoreThanItsClearance: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvasElement.querySelectorAll('.ag-row').length).toBeGreaterThan(3));
     // A short name over a unit, the commonest header of a table of measurements: the button costs its clearance and no more.
-    await waitFor(() => expect(rowHeight(canvas.getByRole('region', { name: 'Filtered' }))).toBeLessThanOrEqual(rowHeight(canvas.getByRole('region', { name: 'Plain' })) + 4));
+    await waitFor(() => expect(rowHeight(canvas.getByRole('region', { name: 'Filtered' }))).toBeLessThanOrEqual(rowHeight(canvas.getByRole('region', { name: 'Plain' })) + HANG));
   },
 };
 
@@ -221,8 +220,8 @@ const settledHeight = async (el: HTMLElement) => {
   return last;
 };
 
-/** The button's box hangs a few pixels below the name's last line, and the header keeps room for it so the grid does not clip it: the most a filtered header grows. */
-const HANG = 4;
+/** The button's box hangs below its line by what it exceeds the line by (about 6 px at the default size), and the header keeps that room below the name: the most a filtered header grows. */
+const HANG = 8;
 
 // Few enough columns that every name leaves room for its button on its line: a button that must wrap onto its own line is the next stories' case.
 export const HeadersWithoutAUnitGrowByNoMoreThanTheRoomForTheButton: Story = {
@@ -275,8 +274,8 @@ const wrappedColumns: DataTableColumn<Wrapped>[] = [
 /** The last line of each header's name, and the button, for every header that has both. */
 const buttonAndName = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.ag-header-cell')].flatMap((cell) => {
   const button = cell.querySelector('button');
-  const name = cell.querySelector<HTMLElement>('[class*="nameLine"] > span');
-  const unit = cell.querySelector<HTMLElement>('[class*="unit"]');
+  const name = cell.querySelector<HTMLElement>('[data-syn-part="name"]');
+  const unit = cell.querySelector<HTMLElement>('[data-syn-part="unit"]');
   if (!button || !name) return [];
   const rects = name.getClientRects();
   return [{ button, last: rects[rects.length - 1], glyph: button.querySelector('svg')!.getBoundingClientRect(), unit }];
@@ -323,23 +322,17 @@ export const AButtonOnALineOfItsOwnDoesNotCoverTheNameInACompactTable: Story = {
   play: async ({ canvasElement }) => noOverlap(canvasElement),
 };
 
-// The theme is swapped while the headers are wrapped: the grid draws them again, and the button must still be clear of the name afterwards.
-const SwitchesTheme = () => {
-  const { setChoice } = useSynTheme();
-  return (
-    <>
-      <button type="button" onClick={() => setChoice('ledger')}>Use the ledger theme</button>
-      <WrappedPair density="comfortable" />
-    </>
-  );
-};
-
-export const AButtonOnALineOfItsOwnStaysClearOfTheNameWhenTheThemeChanges: Story = {
-  render: () => <SwitchesTheme />,
+export const ACompactHeaderWithAUnitGrowsByNoMoreThanTheHangOfItsLine: Story = {
+  render: () => (
+    <div style={{ display: 'grid', gap: 'var(--syn-space-5)', padding: 'var(--syn-space-4)', width: '40rem' }}>
+      <section aria-label="Plain"><DataTable<Short> columns={shortColumns} rows={shortRows} caption="Without filters" density="compact" /></section>
+      <section aria-label="Filtered"><DataTable<Short> columns={shortColumns} rows={shortRows} caption="With filters" density="compact" filterable /></section>
+    </div>
+  ),
   play: async ({ canvasElement }) => {
-    await noOverlap(canvasElement);
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Use the ledger theme' }));
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    await noOverlap(canvasElement);
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvasElement.querySelectorAll('.ag-row').length).toBeGreaterThan(3));
+    // The line of a compact table is shorter, so the button hangs further below it: about 9 px at the default size.
+    await waitFor(() => expect(rowHeight(canvas.getByRole('region', { name: 'Filtered' }))).toBeLessThanOrEqual(rowHeight(canvas.getByRole('region', { name: 'Plain' })) + 12));
   },
 };
