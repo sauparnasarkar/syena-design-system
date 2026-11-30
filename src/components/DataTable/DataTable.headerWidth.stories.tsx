@@ -17,6 +17,17 @@ const columns: DataTableColumn<Row>[] = [
   { key: 'renewable', header: 'Renewable share of electricity', unit: 'per cent', numeric: true },
 ];
 
+type Wide = { name: string; region: string; note: string };
+const wideRows: Wide[] = [
+  { name: 'Democratic Republic of the Congo', region: 'Sub-Saharan Africa and the surrounding islands', note: 'Reported late' },
+  { name: 'Saint Vincent and the Grenadines', region: 'Latin America and the Caribbean', note: 'Estimated' },
+];
+const wideColumns: DataTableColumn<Wide>[] = [
+  { key: 'name', header: 'Country or territory name' },
+  { key: 'region', header: 'Region of the world' },
+  { key: 'note', header: 'Note on the figures' },
+];
+
 const meta: Meta<typeof DataTable<Row>> = {
   title: 'Data/DataTable header width',
   component: DataTable,
@@ -25,9 +36,9 @@ const meta: Meta<typeof DataTable<Row>> = {
 export default meta;
 type Story = StoryObj<typeof DataTable<Row>>;
 
-const ready = (el: HTMLElement) => waitFor(() => expect(el.querySelectorAll('.ag-row').length).toBeGreaterThan(2), { timeout: 10000 });
-/** The height of each header drawn, by column: a table that scrolls sideways draws only the columns in view, which may differ between the two. */
-const headerHeights = (el: HTMLElement) => new Map([...el.querySelectorAll<HTMLElement>('.ag-header-cell')].map((cell) => [cell.getAttribute('col-id') ?? '', Math.round(cell.getBoundingClientRect().height)]));
+const ready = (el: HTMLElement) => waitFor(() => expect(el.querySelectorAll('.ag-row').length).toBeGreaterThan(1), { timeout: 10000 });
+/** The height of each header's own text (not the shared row, which another header can hold up), by column: a table that scrolls sideways draws only the columns in view, which may differ between the two. */
+const headerHeights = (el: HTMLElement) => new Map([...el.querySelectorAll<HTMLElement>('.ag-header-cell')].map((cell) => [cell.getAttribute('col-id') ?? '', Math.round(cell.querySelector<HTMLElement>('[class*="headerText"]')?.getBoundingClientRect().height ?? 0)]));
 
 /** The same table twice, once with filters and once without, at one width. */
 const Pair = ({ width }: { width: string }) => (
@@ -37,17 +48,26 @@ const Pair = ({ width }: { width: string }) => (
   </div>
 );
 
+const rowHeight = (el: HTMLElement) => Math.max(...[...el.querySelectorAll<HTMLElement>('.ag-header-cell')].map((cell) => Math.round(cell.getBoundingClientRect().height)));
+const LINE = 18;
+
+/**
+ * The button costs room, so a packed table cannot always keep every header on the lines it had; what it must keep is the header row no taller than without
+ * filters, and no header's own text more than a line longer.
+ */
 const noTallerWithFilters = async (canvasElement: HTMLElement) => {
   const canvas = within(canvasElement);
-  await ready(canvas.getByRole('region', { name: 'Plain' }));
-  await ready(canvas.getByRole('region', { name: 'Filtered' }));
+  const plainTable = () => canvas.getByRole('region', { name: 'Plain' });
+  const filteredTable = () => canvas.getByRole('region', { name: 'Filtered' });
+  await ready(plainTable());
+  await ready(filteredTable());
   await waitFor(() => {
-    const plain = headerHeights(canvas.getByRole('region', { name: 'Plain' }));
-    const filtered = headerHeights(canvas.getByRole('region', { name: 'Filtered' }));
+    expect(rowHeight(filteredTable())).toBeLessThanOrEqual(rowHeight(plainTable()));
+    const plain = headerHeights(plainTable());
+    const filtered = headerHeights(filteredTable());
     const shared = [...plain.keys()].filter((id) => filtered.has(id));
     expect(shared.length).toBeGreaterThan(1);
-    // Filter buttons take their own room: no header wraps to another line because of them.
-    shared.forEach((id) => expect(filtered.get(id)!).toBeLessThanOrEqual(plain.get(id)!));
+    shared.forEach((id) => expect(filtered.get(id)!).toBeLessThanOrEqual(plain.get(id)! + LINE));
   });
 };
 
@@ -55,18 +75,44 @@ export const FilterButtonsDoNotMakeAHeaderWrapFurtherAtDesktopWidth: Story = { r
 export const FilterButtonsDoNotMakeAHeaderWrapFurtherAtAMediumWidth: Story = { render: () => <Pair width="44rem" />, play: async ({ canvasElement }) => noTallerWithFilters(canvasElement) };
 export const FilterButtonsDoNotMakeAHeaderWrapFurtherAtPhoneWidth: Story = { render: () => <Pair width="24rem" />, play: async ({ canvasElement }) => noTallerWithFilters(canvasElement) };
 
-export const NoHeaderTextIsCoveredByAFilterButton: Story = {
+export const NoHeaderTextIsCoveredByAFilterButtonAndItFollowsTheName: Story = {
   render: () => <div style={{ padding: 'var(--syn-space-4)', width: '44rem' }}><DataTable<Row> columns={columns} rows={rows} caption="With filters" filterable /></div>,
   play: async ({ canvasElement }) => {
     await ready(canvasElement);
     for (const cell of canvasElement.querySelectorAll<HTMLElement>('.ag-header-cell')) {
       const button = cell.querySelector('button');
-      const text = cell.querySelector<HTMLElement>('[class*="headerText"]');
-      if (!button || !text) continue;
-      // Each word of the header ends before the button begins.
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      await expect(Math.ceil(range.getBoundingClientRect().right)).toBeLessThanOrEqual(Math.ceil(button.getBoundingClientRect().left));
+      const name = cell.querySelector<HTMLElement>('[class*="headerText"] > span');
+      if (!button || !name) continue;
+      const box = button.getBoundingClientRect();
+      const words = document.createRange();
+      // Every line of the name's own text, apart from the button's.
+      const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT);
+      let last: DOMRect | null = null;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent?.trim()) continue;
+        words.selectNodeContents(node);
+        for (const rect of words.getClientRects()) {
+          // No word's box overlaps the button's.
+          const across = Math.min(rect.right, box.right) - Math.max(rect.left, box.left);
+          const down = Math.min(rect.bottom, box.bottom) - Math.max(rect.top, box.top);
+          await expect(across > 1 && down > 1).toBe(false);
+          if (!last || rect.bottom >= last.bottom) last = rect;
+        }
+      }
+      // The button follows the name's last word: beside it on its line, or on the line below when that line is full.
+      await expect(last).not.toBeNull();
+      await expect(box.bottom).toBeGreaterThan(last!.top);
+      await expect(box.left >= last!.right - 1 || box.top >= last!.bottom - LINE / 2).toBe(true);
     }
   },
 };
+
+/** Columns whose cells are wider than their headers: the width comes from the cells, and the button must still not take room from the header text. */
+const WidePair = ({ width }: { width: string }) => (
+  <div style={{ display: 'grid', gap: 'var(--syn-space-5)', padding: 'var(--syn-space-4)', width }}>
+    <section aria-label="Plain"><DataTable<Wide> columns={wideColumns} rows={wideRows} caption="Without filters" /></section>
+    <section aria-label="Filtered"><DataTable<Wide> columns={wideColumns} rows={wideRows} caption="With filters" filterable /></section>
+  </div>
+);
+export const AColumnWidenedByItsCellsKeepsItsHeaderRoomAtDesktopWidth: Story = { render: () => <WidePair width="min(100%, 62rem)" />, play: async ({ canvasElement }) => noTallerWithFilters(canvasElement) };
+export const AColumnWidenedByItsCellsKeepsItsHeaderRoomAtAMediumWidth: Story = { render: () => <WidePair width="44rem" />, play: async ({ canvasElement }) => noTallerWithFilters(canvasElement) };

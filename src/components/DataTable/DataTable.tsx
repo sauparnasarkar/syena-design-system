@@ -108,11 +108,14 @@ function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, co
   return (
     <div role="presentation" className={[styles.header, numeric ? styles.numeric : ''].join(' ')} onClick={(event) => progressSort(event.shiftKey)}>
       <span className={styles.headerText}>
-        <span>{displayName}</span>
+        {/* The filter button follows the name in its line of text, so it takes room only where the name's last line leaves some. */}
+        <span>
+          <span>{displayName}</span>
+          {filterable ? <FilterButton api={api} column={column} name={displayName} onOpen={onOpenFilter} /> : null}
+        </span>
         {unit ? <span className={styles.unit}>{unit}</span> : null}
       </span>
       {sort ? <Icon name={sort === 'asc' ? 'up' : 'down'} size="small" /> : null}
-      {filterable ? <FilterButton api={api} column={column} name={displayName} onOpen={onOpenFilter} /> : null}
     </div>
   );
 }
@@ -199,7 +202,8 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       // A column with a filter keeps the room its header had without one, so the button does not make the name wrap a line further.
       const reserve = filterable && col.filterable !== false ? filterButton : 0;
       const word = Math.max(longestWord(texts, cellFont), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
-      return { whole: slack(Math.max(whole, word)), word: slack(word) };
+            // Wide cells set the width: the button's room is added to theirs, so the header keeps the room it had without a filter.
+      return { whole: slack(Math.max(whole + reserve, word)), word: slack(word) };
     });
     const isPinned = columns.map((col, i) => col.pinned ?? i === 0);
     const free = info.filter((_, i) => !isPinned[i]);

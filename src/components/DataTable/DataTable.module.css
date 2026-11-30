@@ -73,7 +73,11 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  padding: var(--syn-space-1);
+  padding: calc(var(--syn-space-1) / 2) var(--syn-space-1);
+  /* In the line of text, it must not make the line taller than the text: its padding hangs outside the line. */
+  margin-block: calc(-1 * var(--syn-space-1) / 2);
+  margin-inline-start: var(--syn-space-2);
+  vertical-align: middle;
   border: 0;
   border-radius: var(--syn-radius-control);
   background: transparent;
