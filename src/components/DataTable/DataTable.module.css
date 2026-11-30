@@ -74,6 +74,11 @@
 }
 
 /* The button that opens a column's filter, in the header beside the name. A filtered column carries a mark on the glyph as well as its name in words. */
+.ownLine {
+  /* A button on a line of its own is wholly inside it: nothing hangs below, so nothing is kept for the unit to clear. */
+  padding-block-end: 0;
+}
+
 .filterButton {
   position: relative;
   display: inline-flex;
@@ -96,6 +101,10 @@
   background: transparent;
   color: var(--syn-color-text-muted);
   cursor: pointer;
+}
+
+.ownLine .filterButton {
+  margin-block: 0;
 }
 
 .filterButton:hover {

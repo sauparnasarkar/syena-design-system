@@ -1,5 +1,5 @@
 import type { ColDef, GridApi, ICellRendererParams, IHeaderParams } from 'ag-grid-community';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { gridRowHeight, type GridDensity } from '../../grid/params';
 import { numericColumn, ThemedGrid } from '../../grid/ThemedGrid';
 import { ValuesFilter } from '../../grid/ValuesFilter';
@@ -156,12 +156,35 @@ function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, co
     column.addEventListener('sortChanged', listener);
     return () => column.removeEventListener('sortChanged', listener);
   }, [column]);
+  // The button follows the name in its line of text and hangs a few pixels above and below the line, which is room it does not need to take. When the name leaves no room
+  // for it on its last line it wraps onto a line of its own, where hanging above that line would cover the name: the button then takes its full height in the flow.
+  const nameText = useRef<HTMLSpanElement>(null);
+  const nameLine = useRef<HTMLSpanElement>(null);
+  const [ownLine, setOwnLine] = useState(false);
+  useLayoutEffect(() => {
+    const text = nameText.current;
+    const line = nameLine.current;
+    if (!filterable || !text || !line) return undefined;
+    const check = () => {
+      const button = line.querySelector('button');
+      const rects = text.getClientRects();
+      const last = rects[rects.length - 1];
+      if (!button || !last) return;
+      const box = button.getBoundingClientRect();
+      // The button is on a line of its own when its middle is below the name's last line.
+      setOwnLine((box.top + box.bottom) / 2 > last.bottom);
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(line);
+    return () => observer.disconnect();
+  }, [filterable, displayName]);
   return (
     <div role="presentation" className={[styles.header, numeric ? styles.numeric : ''].join(' ')} onClick={(event) => progressSort(event.shiftKey)}>
       <span className={styles.headerText}>
         {/* The filter button follows the name in its line of text, so it takes room only where the name's last line leaves some. */}
-        <span className={filterable ? styles.nameLine : undefined}>
-          <span>{displayName}</span>
+        <span ref={nameLine} className={filterable ? [styles.nameLine, ownLine ? styles.ownLine : ''].filter(Boolean).join(' ') : undefined}>
+          <span ref={nameText}>{displayName}</span>
           {filterable ? <FilterButton api={api} column={column} name={displayName} onOpen={onOpenFilter} /> : null}
         </span>
         {unit ? <span className={styles.unit}>{unit}</span> : null}
