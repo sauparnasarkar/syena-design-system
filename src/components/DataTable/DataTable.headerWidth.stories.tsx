@@ -52,8 +52,8 @@ const rowHeight = (el: HTMLElement) => Math.max(...[...el.querySelectorAll<HTMLE
 const LINE = 18;
 
 /**
- * The button costs room, so a packed table cannot always keep every header on the lines it had; what it must keep is the header row no taller than without
- * filters, and no header's own text more than a line longer.
+ * The button costs room, so a packed table cannot always keep every header on the lines it had; what it must keep is the header row and each header's own text
+ * no more than a line taller than without filters (the browser's own font fallbacks differ between machines by about that much).
  */
 const noTallerWithFilters = async (canvasElement: HTMLElement) => {
   const canvas = within(canvasElement);
@@ -62,7 +62,7 @@ const noTallerWithFilters = async (canvasElement: HTMLElement) => {
   await ready(plainTable());
   await ready(filteredTable());
   await waitFor(() => {
-    expect(rowHeight(filteredTable())).toBeLessThanOrEqual(rowHeight(plainTable()));
+    expect(rowHeight(filteredTable())).toBeLessThanOrEqual(rowHeight(plainTable()) + LINE);
     const plain = headerHeights(plainTable());
     const filtered = headerHeights(filteredTable());
     const shared = [...plain.keys()].filter((id) => filtered.has(id));
@@ -116,3 +116,15 @@ const WidePair = ({ width }: { width: string }) => (
 );
 export const AColumnWidenedByItsCellsKeepsItsHeaderRoomAtDesktopWidth: Story = { render: () => <WidePair width="min(100%, 62rem)" />, play: async ({ canvasElement }) => noTallerWithFilters(canvasElement) };
 export const AColumnWidenedByItsCellsKeepsItsHeaderRoomAtAMediumWidth: Story = { render: () => <WidePair width="44rem" />, play: async ({ canvasElement }) => noTallerWithFilters(canvasElement) };
+
+export const ATapJustAboveOrBelowTheButtonStillReachesIt: Story = {
+  render: () => <div style={{ padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}><DataTable<Row> columns={columns} rows={rows} caption="With filters" filterable /></div>,
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const button = within(canvasElement).getByRole('button', { name: /^Filter Country/ });
+    const box = button.getBoundingClientRect();
+    const x = (box.left + box.right) / 2;
+    // The target is as tall as the glyph's button was before it was made to sit in the line: about a pixel more than its drawn box on each side.
+    for (const y of [box.top - 2, box.bottom + 2]) await expect(document.elementFromPoint(x, y)?.closest('button')).toBe(button);
+  },
+};

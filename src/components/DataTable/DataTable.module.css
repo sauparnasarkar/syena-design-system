@@ -85,6 +85,14 @@
   cursor: pointer;
 }
 
+/* The box is shorter than the line it sits in so as not to stretch it; this keeps the tap target the full height of the glyph's button. */
+.filterButton::before {
+  content: '';
+  position: absolute;
+  inset-block: calc(-1 * var(--syn-space-1) / 2);
+  inset-inline: 0;
+}
+
 .filterButton:hover {
   background: var(--syn-color-surface-sunken);
   color: var(--syn-color-text-primary);
