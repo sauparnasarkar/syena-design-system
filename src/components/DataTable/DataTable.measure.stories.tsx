@@ -166,3 +166,24 @@ export const FiguresInAScaledPanelAreMeasuredInLayoutPixels: StoryObj<typeof Dat
     nothingClipped(canvasElement);
   },
 };
+
+// Few distinct values, so every one is measured exactly, whatever shape the estimate would give them: wide capitals, a long run of one letter, and short names.
+type Label = { label: string };
+const labelRows: Label[] = [
+  ...Array.from({ length: 20 }, (_, i) => ({ label: `${'W'.repeat(14)}${String(i).padStart(2, '0')}` })),
+  { label: 'f'.repeat(60) },
+  { label: 'Short' },
+];
+export const AColumnOfFewDistinctValuesIsMeasuredExactly: StoryObj<typeof DataTable<Label>> = {
+  render: () => (
+    <div style={{ padding: 'var(--syn-space-4)', width: '20rem' }}>
+      <DataTable<Label> columns={[{ key: 'label', header: 'Label' }]} rows={labelRows} caption="Labels of very different shapes. Illustrative values." maxVisibleRows={40} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const runs = [...canvasElement.querySelectorAll<HTMLElement>('.ag-cell')].find((cell) => cell.textContent === 'f'.repeat(60));
+    await expect(runs).toBeDefined();
+    nothingClipped(canvasElement);
+  },
+};

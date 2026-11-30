@@ -10,8 +10,15 @@
  * scripts), marks and accents that combine, emoji joined into one glyph. Its width is not the sum of its parts, so every shaped string is measured whole.
  */
 
-/** How many strings are measured at a time. */
+/** How many strings are measured at a time when searching by estimate. */
 export const BATCH_SIZE = 20;
+
+/**
+ * A column with this many distinct plain strings or fewer is measured exactly: every one of them whole. Almost every table is one. Above it the estimate decides which
+ * strings are measured, and a string whose ligatures or kerning differ from the estimate by several percent (a long run of one letter that the face joins) can be
+ * missed; the slack added to every column covers part of that.
+ */
+export const EXACT_LIMIT = 500;
 
 const PLAIN = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{N}\p{P}\p{S}\p{Zs}]*$/u;
 // Symbols that combine with their neighbour: a skin tone, a flag's regional indicators, an emoji's tag characters.
@@ -46,9 +53,9 @@ export interface WidestOptions {
 const maximum = (widths: number[], from: number) => widths.reduce((most, width) => (width > most ? width : most), from);
 
 /**
- * The width of the widest of some strings. Every shaped string is measured whole; plain strings widest-sum first, until the next one's sum cannot beat the widest
- * measured so far: the search is exact up to a hair of rounding, and measures a handful of strings when sums and true widths agree (a tenth of a pixel of
- * kerning), more when they differ by a lot (a string of kerned pairs), and never spreads the strings into a call, so any number of them is safe.
+ * The width of the widest of some strings. Every shaped string is measured whole. Plain strings are all measured whole when there are `EXACT_LIMIT` or fewer; above
+ * that, widest estimate first, until the next one's estimate cannot beat the widest measured so far, which measures a handful of strings when estimates and true
+ * widths agree and never spreads the strings into a call, so any number of them is safe.
  */
 export function widestWidth(texts: Iterable<string>, { widthOf, pairAdjust, measure }: WidestOptions): number {
   const plain: Array<{ text: string; sum: number }> = [];
@@ -60,6 +67,7 @@ export function widestWidth(texts: Iterable<string>, { widthOf, pairAdjust, meas
   }
   let widest = 0;
   for (let at = 0; at < shaped.length; at += BATCH_SIZE) widest = maximum(measure(shaped.slice(at, at + BATCH_SIZE)), widest);
+  if (plain.length <= EXACT_LIMIT) return plain.length ? maximum(measure(plain.map((entry) => entry.text)), widest) : widest;
   plain.sort((a, b) => b.sum - a.sum);
   let at = 0;
   while (at < plain.length && plain[at].sum > widest * 1.005 + 1) {

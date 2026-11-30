@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BATCH_SIZE, distinctWords, isPlain, pairAdjuster, summedWidth, widestWidth } from '../../src/lib/widestText';
+import { BATCH_SIZE, distinctWords, EXACT_LIMIT, isPlain, pairAdjuster, summedWidth, widestWidth } from '../../src/lib/widestText';
 
 // A face in which a few characters are wide and most are narrow, as a real one is (the numbers are in em).
 const widths: Record<string, number> = { W: 1.0, M: 0.9, i: 0.25, l: 0.25, '日': 1.0, '1': 0.55, A: 0.7, V: 0.7 };
@@ -37,9 +37,10 @@ describe('widestWidth', () => {
   });
 
   it('finds the widest string when kerning makes many strings sum wider than they draw', () => {
-    // Twenty-five strings of kerned pairs sum to about 29 em but draw about 21 em; a later one without pairs sums the same and draws 28 em.
-    const kernedStrings = Array.from({ length: 25 }, (_, i) => `${'AV'.repeat(20)}${String(i).padStart(2, '0')}`);
-    const wide = `${'A'.repeat(20)}${'V'.repeat(20)}00`;
+    // Many strings of kerned pairs sum to about 29 em but draw about 21 em; a later one without pairs sums the same and draws 28 em.
+    // More strings than the exact limit, so that the search by estimate is the one under test.
+    const kernedStrings = Array.from({ length: EXACT_LIMIT + 25 }, (_, i) => `${'AV'.repeat(20)}${String(i).padStart(3, '0')}`);
+    const wide = `${'A'.repeat(20)}${'V'.repeat(20)}000`;
     const { measure } = kerned();
     expect(summedWidth(kernedStrings[0], widthOf)).toBeGreaterThan(summedWidth(wide, widthOf) - 0.2);
     // The one pair where the As meet the Vs is kerned too.
@@ -47,11 +48,11 @@ describe('widestWidth', () => {
   });
 
   it('finds the widest string when positive kerning makes it draw wider than its characters sum to', () => {
-    // Twenty-five strings of a hundred Ms sum to 101.1 em and draw so; "-Q" repeated a hundred times sums to 100 em but each pair widens by 0.03 em, so it draws 103 em.
+    // Many strings of a hundred Ms sum to 101.5 em and draw so; "-Q" repeated a hundred times sums to 100 em but each pair widens by 0.03 em, so it draws 103 em.
     const adjust = (previous: string, next: string) => (previous === '-' && next === 'Q' ? 0.03 : 0);
     const face = (character: string) => (character === 'M' ? 1 : 0.5);
     const measure = (batch: string[]) => batch.map((text) => summedWidth(text, face, adjust));
-    const strings = [...Array.from({ length: 25 }, (_, i) => `${'M'.repeat(100)}${String(i).padStart(2, '0')}`), '-Q'.repeat(100)];
+    const strings = [...Array.from({ length: EXACT_LIMIT + 25 }, (_, i) => `${'M'.repeat(100)}${String(i).padStart(3, '0')}`), '-Q'.repeat(100)];
     // Without the pair adjustment the search stops before the kerned string, as the sums alone cannot tell it is wider.
     expect(widestWidth(strings, { widthOf: face, measure })).toBeLessThan(103);
     expect(widestWidth(strings, { widthOf: face, pairAdjust: adjust, measure })).toBeCloseTo(103);
@@ -76,6 +77,25 @@ describe('widestWidth', () => {
   it('does not throw for a very large shaped column', () => {
     const many = Array.from({ length: 200_000 }, (_, i) => `اسم ${i}`);
     expect(widestWidth(many, { widthOf, measure: (batch) => batch.map((text) => text.length) })).toBe(`اسم 199999`.length);
+  });
+
+  it('measures every distinct plain string when there are few, whatever the estimate says', () => {
+    // A run of one letter that the face joins draws wider than its pair estimate: here the true width is 5% more than the sum.
+    const joinedRun = 'f'.repeat(200);
+    const strings = [...Array.from({ length: 30 }, (_, i) => `${'W'.repeat(60)}${String(i).padStart(2, '0')}`), joinedRun];
+    const drawn = (text: string) => summedWidth(text, widthOf) * (text === joinedRun ? 1.5 : 1);
+    const asked: string[] = [];
+    const measure = (batch: string[]) => batch.map((text) => { asked.push(text); return drawn(text); });
+    expect(strings.length).toBeLessThanOrEqual(EXACT_LIMIT);
+    expect(widestWidth(strings, { widthOf, measure })).toBeCloseTo(drawn(joinedRun));
+    expect(asked).toHaveLength(strings.length);
+  });
+
+  it('searches by estimate above the limit, and measures a handful of strings', () => {
+    const many = Array.from({ length: EXACT_LIMIT + 1 }, (_, i) => `Fund ${i}`);
+    const { measure, asked } = kerned();
+    widestWidth(many, { widthOf, measure });
+    expect(asked.length).toBeLessThanOrEqual(BATCH_SIZE * 2);
   });
 
   it('measures only a handful of strings when the sums and the true widths agree', () => {
