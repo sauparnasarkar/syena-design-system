@@ -142,7 +142,7 @@ export const KeyboardOpensFocusesTheSearchAndEscapeClosesInTwoSteps: Story = {
     const filter = group.parentElement as HTMLElement;
     const search = within(filter).getByRole('searchbox', { name: 'Search Vehicle values' });
     await waitFor(() => expect(search).toHaveFocus());
-    // Tab order: search, Select all, Select none, then the values (Clear is unavailable while nothing is chosen).
+    // Tab order with an empty search and nothing chosen: search, Select all, Select none, then the values (Clear has nothing to clear and is unavailable).
     await userEvent.tab();
     await expect(within(filter).getByRole('button', { name: /^Select all/ })).toHaveFocus();
     await userEvent.tab();
@@ -290,5 +290,26 @@ export const FocusReturnsToTheButtonOfAColumnWhoseKeyHasAQuote: Story = {
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(body(canvasElement).queryByRole('group', { name: 'Greeting values' })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(filterButton(canvasElement, 'Greeting')));
+  },
+};
+
+export const TabOrderGrowsWithATypedSearchAndAChoice: Story = {
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const group = await open(canvasElement);
+    const filter = group.parentElement as HTMLElement;
+    const search = within(filter).getByRole('searchbox', { name: 'Search Vehicle values' });
+    await waitFor(() => expect(search).toHaveFocus());
+    await userEvent.type(search, 'e');
+    await userEvent.click(tick(group, /^ETF/));
+    search.focus();
+    // With text in the search and a value chosen the order is: search, its own Clear search button, Select all, Select none, Clear, then the values.
+    const order: string[] = [];
+    for (let n = 0; n < 5; n += 1) {
+      await userEvent.tab();
+      const now = document.activeElement as HTMLElement;
+      order.push(now.getAttribute('aria-label') ?? now.closest('label')?.textContent ?? now.textContent ?? '');
+    }
+    await expect(order.map((name) => name.replace(/, \d+ shown$/, ''))).toEqual(['Clear search', 'Select all', 'Select none', 'Clear', 'ETF (2)']);
   },
 };
