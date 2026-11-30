@@ -70,6 +70,28 @@ export function widestWidth(texts: Iterable<string>, { widthOf, pairAdjust, meas
   return widest;
 }
 
+// Neither Chinese, Japanese nor Korean characters kern, and their pairs are too many to measure.
+const NO_KERNING = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/**
+ * How much wider a pair of neighbouring characters is than the two on their own, measured once for each distinct pair. A pair with a Chinese, Japanese or Korean
+ * character is not looked up or stored at all: there are very many of them and they do not kern.
+ */
+export function pairAdjuster(advance: (character: string) => number, measurePair: (pair: string) => number): (previous: string, next: string) => number {
+  const known = new Map<string, Map<string, number>>();
+  return (previous, next) => {
+    if (NO_KERNING.test(previous) || NO_KERNING.test(next)) return 0;
+    let row = known.get(previous);
+    if (!row) { row = new Map(); known.set(previous, row); }
+    let adjust = row.get(next);
+    if (adjust === undefined) {
+      adjust = measurePair(previous + next) - advance(previous) - advance(next);
+      row.set(next, adjust);
+    }
+    return adjust;
+  };
+}
+
 /** The distinct words of some strings, split at spaces as a header or a label wraps. */
 export function distinctWords(texts: Iterable<string>): Set<string> {
   const words = new Set<string>();

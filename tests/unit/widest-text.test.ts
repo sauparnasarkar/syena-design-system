@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BATCH_SIZE, distinctWords, isPlain, summedWidth, widestWidth } from '../../src/lib/widestText';
+import { BATCH_SIZE, distinctWords, isPlain, pairAdjuster, summedWidth, widestWidth } from '../../src/lib/widestText';
 
 // A face in which a few characters are wide and most are narrow, as a real one is (the numbers are in em).
 const widths: Record<string, number> = { W: 1.0, M: 0.9, i: 0.25, l: 0.25, '日': 1.0, '1': 0.55, A: 0.7, V: 0.7 };
@@ -98,6 +98,23 @@ describe('widestWidth', () => {
     const { measure, asked } = kerned();
     widestWidth(Array.from({ length: 5000 }, () => 'Mutual fund'), { widthOf, measure });
     expect(asked).toEqual(['Mutual fund']);
+  });
+});
+
+describe('pairAdjuster', () => {
+  it('measures a pair once however often it occurs', () => {
+    let measured = 0;
+    const adjust = pairAdjuster(() => 1, (pair) => { measured += 1; return pair.length * 1 - 0.1; });
+    for (let i = 0; i < 100; i += 1) adjust('A', 'V');
+    expect(measured).toBe(1);
+    expect(adjust('A', 'V')).toBeCloseTo(-0.1);
+  });
+
+  it('neither measures nor stores a pair with a Chinese, Japanese or Korean character', () => {
+    let measured = 0;
+    const adjust = pairAdjuster(() => 1, () => { measured += 1; return 2; });
+    for (const pair of [['日', '本'], ['a', '日'], ['か', 'a'], ['한', '글']]) expect(adjust(pair[0], pair[1])).toBe(0);
+    expect(measured).toBe(0);
   });
 });
 

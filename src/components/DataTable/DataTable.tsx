@@ -4,7 +4,7 @@ import { gridRowHeight, type GridDensity } from '../../grid/params';
 import { numericColumn, ThemedGrid } from '../../grid/ThemedGrid';
 import { ValuesFilter } from '../../grid/ValuesFilter';
 import { neutraliseCsvCell } from '../../lib/csv';
-import { distinctWords, widestWidth } from '../../lib/widestText';
+import { distinctWords, pairAdjuster, widestWidth } from '../../lib/widestText';
 import { formatFigure } from '../Figure/Figure';
 import { useWidth } from '../../hooks/useWidth';
 import { useResolvedTokens } from '../../theme/SynThemeProvider';
@@ -99,28 +99,13 @@ const laidOutWidths = (host: HTMLElement, texts: string[], css: string): number[
   return widths;
 };
 
-/** How much wider a pair of neighbouring characters is than the two on their own, measured once for each distinct pair: the kerning the canvas applies. */
-const pairAdjustIn = (font: string) => {
-  const advance = advanceIn(font);
-  const known = new Map<string, Map<string, number>>();
-  // Neither Chinese, Japanese nor Korean characters kern, and their pairs are too many to measure.
-  const wide = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
-  return (previous: string, next: string) => {
-    let row = known.get(previous);
-    if (!row) { row = new Map(); known.set(previous, row); }
-    let adjust = row.get(next);
-    if (adjust === undefined) {
-      ruler ??= document.createElement('canvas').getContext('2d');
-      if (!ruler || wide.test(previous + next)) adjust = 0;
-      else {
-        ruler.font = font;
-        adjust = ruler.measureText(previous + next).width - advance(previous) - advance(next);
-      }
-      row.set(next, adjust);
-    }
-    return adjust;
-  };
-};
+/** The kerning the canvas applies to each pair of neighbouring characters in a face (see `pairAdjuster`). */
+const pairAdjustIn = (font: string) => pairAdjuster(advanceIn(font), (pair) => {
+  ruler ??= document.createElement('canvas').getContext('2d');
+  if (!ruler) return pair.length * 8;
+  ruler.font = font;
+  return ruler.measureText(pair).width;
+});
 
 /** Each character's own width in a face, measured once, unrounded: what a column's plain strings are ranked by (see `widestCandidates`). */
 const advances = new Map<string, Map<string, number>>();
