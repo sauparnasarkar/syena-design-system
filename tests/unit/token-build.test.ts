@@ -29,6 +29,12 @@ describe('token build', () => {
     expect(night.size).toBeGreaterThan(60);
   });
 
+  it('names the minimum target in CSS pixels, so it does not follow the reader\'s root font size', () => {
+    expect(css()).toMatch(/--syn-layout-target-min: 24px;/);
+    // Every other layout length is in rem and follows the root size.
+    expect(css()).toMatch(/--syn-layout-control-height-touch: [\d.]+rem;/);
+  });
+
   it('keeps references as variables and leaves none unresolved', () => {
     expect(css()).toContain('var(--syn-family-ui)');
     expect(css()).not.toMatch(/\{[a-z.-]+\}/);

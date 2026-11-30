@@ -125,6 +125,7 @@ export function computeScales(inputs, metrics) {
     'control-height': controlHeightPx,
     'control-height-sm': controlHeightSmPx,
     'control-height-touch': touchHeightPx,
+    'target-min': inputs.layout.minimumTargetPx,
     'rail-width-collapsed': railCollapsedPx,
     'rail-width-expanded': railExpandedPx,
     'bar-height': barHeightPx,
@@ -137,7 +138,8 @@ export function computeScales(inputs, metrics) {
     'border-hairline': hairlinePx,
     'focus-ring-width': ringPx,
   };
-  const layoutOut = Object.fromEntries(Object.entries(layout).map(([k, px]) => [k, { px, rem: rem(px, r) }]));
+  // The minimum target is in CSS pixels, not rem: it must not shrink with the reader's root font size.
+  const layoutOut = Object.fromEntries(Object.entries(layout).map(([k, px]) => [k, k === 'target-min' ? { px, css: `${px}px` } : { px, rem: rem(px, r) }]));
 
   const elevation = {};
   for (let n = 1; n <= inputs.elevation.levels; n += 1) {

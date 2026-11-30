@@ -21,7 +21,7 @@ export function scalesToDtcg({ type, icon, space, radius, layout, elevation, mot
       v.css ? { $type: 'dimension', $value: v.css } : dim(v.rem),
     ]),
   );
-  const layoutGroup = Object.fromEntries(Object.entries(layout).map(([k, v]) => [k, dim(v.rem)]));
+  const layoutGroup = Object.fromEntries(Object.entries(layout).map(([k, v]) => [k, v.css ? { $type: 'dimension', $value: v.css } : dim(v.rem)]));
   const elevationGroup = Object.fromEntries(
     Object.entries(elevation).map(([k, e]) => [
       k.replace('elevation-', ''),

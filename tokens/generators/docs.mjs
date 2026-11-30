@@ -27,7 +27,7 @@ export function scaleBlocks(s, inputs) {
   ]);
   const spaceRows = Object.entries(s.space).map(([n, v]) => [`\`${n}\``, px(v.px), `${v.rem}`]);
   const radiusRows = Object.entries(s.radius).map(([n, v]) => [`\`${n}\``, v.css ?? px(v.px), v.css ? '—' : `${v.rem}`]);
-  const layoutRows = Object.entries(s.layout).map(([n, v]) => [`\`${n}\``, px(v.px), `${v.rem}`]);
+  const layoutRows = Object.entries(s.layout).map(([n, v]) => [`\`${n}\``, px(v.px), v.css ? '—' : `${v.rem}`]);
   const elevRows = Object.entries(s.elevation).map(([n, e]) => [
     `\`${n}\``, `0 ${e.yPx} ${e.blurPx} ${e.spreadPx} @ ${e.alpha}`, `0 ${e.yTightPx} ${e.blurTightPx} 0 @ ${e.alphaTight}`,
   ]);
