@@ -221,11 +221,20 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       const cellFont = col.numeric ? figure : ui;
       // Whole text: the widest cell. Never narrower than the longest word anywhere in the column, header included.
       // Ranked by real character widths, whatever a column's `format` writes (a numeric column can be written as words).
-      const advance = advanceIn(cellFont);
-      const whole = widest(widestCandidates(texts, advance), cellFont);
+      let advance = advanceIn(cellFont);
+      // The figure face is drawn with tabular digits (every digit as wide as the widest), which the canvas does not apply: a number is ranked and measured with
+      // each digit as the widest digit, so a long number of narrow digits is not taken for a short one.
+      let tabular = (text: string) => text;
+      if (col.numeric) {
+        const proportional = advance;
+        const digit = [...'0123456789'].reduce((widestSoFar, d) => (proportional(d) > proportional(widestSoFar) ? d : widestSoFar), '0');
+        advance = (character) => proportional(/[0-9]/.test(character) ? digit : character);
+        tabular = (text) => text.replace(/[0-9]/g, digit);
+      }
+      const whole = widest(widestCandidates(texts, advance).map(tabular), cellFont);
       // A column with a filter keeps the room its header had without one, so the button does not make the name wrap a line further.
       const reserve = filterable && col.filterable !== false ? filterButton : 0;
-      const word = Math.max(widest(widestCandidates(distinctWords(texts), advance), cellFont), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
+      const word = Math.max(widest(widestCandidates(distinctWords(texts), advance).map(tabular), cellFont), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
             // Wide cells set the width: the button's room is added to theirs, so the header keeps the room it had without a filter.
       return { whole: slack(Math.max(whole + reserve, word)), word: slack(word) };
     });

@@ -108,3 +108,24 @@ export const ASequenceDrawnAsOneGlyphDoesNotDisplaceAWiderWord: StoryObj<typeof 
     nothingClipped(canvasElement);
   },
 };
+
+// Figures are drawn with every digit as wide as the widest, but the canvas measures proportional digits: a long number of narrow digits (1s) looks narrower there than a
+// shorter one of wide digits (8s), and is wider as drawn.
+type Figure = { name: string; amount: number };
+const figureRows: Figure[] = [
+  ...Array.from({ length: 30 }, (_, i) => ({ name: `row ${i}`, amount: 8_888_888_888 + i * 11_111 })),
+  { name: 'long', amount: 11_111_111_111_111 },
+];
+export const ALongNumberOfNarrowDigitsIsMeasuredAsDrawn: StoryObj<typeof DataTable<Figure>> = {
+  render: () => (
+    <div style={{ padding: 'var(--syn-space-4)', width: '16rem' }}>
+      <DataTable<Figure> columns={[{ key: 'name', header: 'Name' }, { key: 'amount', header: 'Amount', numeric: true }]} rows={figureRows} caption="Figures of ten and fourteen digits. Illustrative values." maxVisibleRows={40} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const long = [...canvasElement.querySelectorAll<HTMLElement>('.ag-cell')].find((cell) => cell.textContent === '11,111,111,111,111');
+    await expect(long).toBeDefined();
+    nothingClipped(canvasElement);
+  },
+};
