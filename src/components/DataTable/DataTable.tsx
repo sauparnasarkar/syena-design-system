@@ -158,13 +158,13 @@ function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, co
   }, [column]);
   return (
     <div role="presentation" className={[styles.header, numeric ? styles.numeric : ''].join(' ')} onClick={(event) => progressSort(event.shiftKey)}>
-      <span className={styles.headerText}>
+      <span className={styles.headerText} data-syn-part="header-text">
         {/* The filter button follows the name in its line of text, so it takes room only where the name's last line leaves some. */}
         <span className={filterable ? styles.nameLine : undefined}>
-          <span>{displayName}</span>
+          <span data-syn-part="name">{displayName}</span>
           {filterable ? <FilterButton api={api} column={column} name={displayName} onOpen={onOpenFilter} /> : null}
         </span>
-        {unit ? <span className={styles.unit}>{unit}</span> : null}
+        {unit ? <span className={styles.unit} data-syn-part="unit">{unit}</span> : null}
       </span>
       {sort ? <Icon name={sort === 'asc' ? 'up' : 'down'} size="small" /> : null}
     </div>
