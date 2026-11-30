@@ -69,3 +69,24 @@ export const NothingIsCutOffInATableOfOrdinaryValues: Story = {
     nothingClipped(canvasElement);
   },
 };
+
+// A numeric column whose format writes words: the longest value is not the widest.
+type Coded = { code: string; value: number };
+const codedColumns: DataTableColumn<Coded>[] = [
+  { key: 'code', header: 'Code' },
+  { key: 'value', header: 'Value', numeric: true, format: (v, row) => (row.code === 'wide' ? 'WWWWWWWW' : String(v)) },
+];
+const codedRows: Coded[] = [...Array.from({ length: 30 }, (_, i) => ({ code: `row ${i}`, value: 111111111 + i })), { code: 'wide', value: 1 }];
+export const ANumericColumnWrittenAsWordsIsMeasuredFromWhatItWrites: StoryObj<typeof DataTable<Coded>> = {
+  render: () => (
+    <div style={{ padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}>
+      <DataTable<Coded> columns={codedColumns} rows={codedRows} caption="Values, one of them written as a word. Illustrative values." maxVisibleRows={40} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const wide = [...canvasElement.querySelectorAll<HTMLElement>('.ag-cell')].find((cell) => cell.textContent === 'WWWWWWWW');
+    await expect(wide).toBeDefined();
+    nothingClipped(canvasElement);
+  },
+};
