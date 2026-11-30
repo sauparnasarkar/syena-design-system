@@ -2,6 +2,7 @@ import type { ColDef, GridApi, ICellRendererParams, IHeaderParams } from 'ag-gri
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { gridRowHeight, type GridDensity } from '../../grid/params';
 import { numericColumn, ThemedGrid } from '../../grid/ThemedGrid';
+import { ValuesFilter } from '../../grid/ValuesFilter';
 import { neutraliseCsvCell } from '../../lib/csv';
 import { formatFigure } from '../Figure/Figure';
 import { useWidth } from '../../hooks/useWidth';
@@ -23,6 +24,8 @@ export interface DataTableColumn<Row> {
   sortable?: boolean;
   /** Opts this one column out of the table's filters when the table has them (`filterable` on the table). */
   filterable?: boolean;
+  /** Gives this column a checklist of its distinct values, with a search, in place of the text or number filter: for a column of repeated words. It needs `filterable` on the table. */
+  valuesFilter?: boolean;
   /** How a cell is written; a number by default is written with thousands separators, a true minus and `decimals`. */
   format?: (value: unknown, row: Row) => string;
   /** The decimals every number in a numeric column is written with. By default the most any value in the column has, so the column lines up. */
@@ -73,7 +76,7 @@ const textWidth = (text: string, font: string) => {
 };
 
 /** The button that opens a column's filter. It is named for its column, says when the column is filtered, and shows it with a mark on the glyph as well as in words. */
-function FilterButton({ api, column, name, onOpen }: Pick<IHeaderParams, 'api' | 'column'> & { name: string; onOpen?: (opener: HTMLElement) => void }) {
+function FilterButton({ api, column, name, onOpen }: Pick<IHeaderParams, 'api' | 'column'> & { name: string; onOpen?: (columnId: string) => void }) {
   const [active, setActive] = useState(column.isFilterActive());
   useEffect(() => {
     const listener = () => setActive(column.isFilterActive());
@@ -86,7 +89,8 @@ function FilterButton({ api, column, name, onOpen }: Pick<IHeaderParams, 'api' |
       className={[styles.filterButton, active ? styles.filtered : ''].join(' ')}
       aria-label={active ? `Filter ${name}, filtered` : `Filter ${name}`}
       aria-haspopup="dialog"
-      onClick={(event) => { event.stopPropagation(); onOpen?.(event.currentTarget); api.showColumnFilter(column); }}
+      data-syn-filter-column={column.getColId()}
+      onClick={(event) => { event.stopPropagation(); onOpen?.(column.getColId()); api.showColumnFilter(column); }}
     >
       <Icon name="filter" size="small" />
     </button>
@@ -94,7 +98,7 @@ function FilterButton({ api, column, name, onOpen }: Pick<IHeaderParams, 'api' |
 }
 
 /** A column header: its name, which wraps at spaces, and the unit on its own smaller line, as in `Table`; the filter button when the column has a filter. */
-function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, column, api, progressSort }: IHeaderParams & { unit?: string; numeric?: boolean; filterable?: boolean; onOpenFilter?: (opener: HTMLElement) => void }) {
+function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, column, api, progressSort }: IHeaderParams & { unit?: string; numeric?: boolean; filterable?: boolean; onOpenFilter?: (columnId: string) => void }) {
   const [sort, setSort] = useState(column.getSort() ?? null);
   useEffect(() => {
     const listener = () => setSort(column.getSort() ?? null);
@@ -150,10 +154,18 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
   // inside the dialog (not made inert with the page behind it), and nothing is created outside the table.
   const [popupHost, setPopupHost] = useState<HTMLElement | null>(null);
   // The button that opened the filter now showing, so that closing it with Escape puts focus back there.
-  const filterOpener = useRef<HTMLElement | null>(null);
-  const rememberOpener = useCallback((opener: HTMLElement) => { filterOpener.current = opener; }, []);
+  // It is found again by its column when needed: a filter that changed what is shown can redraw the header, and the button that opened it with it.
+  const filterOpener = useRef<string | null>(null);
+  const rememberOpener = useCallback((columnId: string) => { filterOpener.current = columnId; }, []);
   const t = useResolvedTokens(tokenNames);
   const [wrap, width] = useWidth<HTMLDivElement>();
+  // Puts focus back on the button that opened the filter, now and once more after the grid has finished closing it (it moves focus to the header cell).
+  const returnFocus = useCallback(() => {
+    // Found by comparing the attribute and not by a selector built from the key: a column key can hold any character, and the grid writes it into its own attributes escaped.
+    const back = () => [...(wrap.current?.querySelectorAll<HTMLElement>('button[data-syn-filter-column]') ?? [])].find((button) => button.dataset.synFilterColumn === filterOpener.current)?.focus();
+    back();
+    requestAnimationFrame(back);
+  }, [wrap]);
   // Widths are measured with the faces the grid draws in, so wait until they are loaded.
   const [fontsReady, setFontsReady] = useState(false);
   const faces = t ? [`400 ${t['type-text-sm-size']} ${t['family-ui']}`, `600 ${t['type-text-sm-size']} ${t['family-ui']}`, `500 ${t['type-text-sm-size']} ${t['family-figure']}`] : [];
@@ -209,7 +221,10 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
                 if (!(target instanceof HTMLElement)) return false;
                 return target.closest('button') !== null || (event.key === 'Tab' && target.classList.contains('ag-header-cell') && target.querySelector('button') !== null);
               },
-              filter: col.numeric ? 'agNumberColumnFilter' : 'agTextColumnFilter', ...(col.numeric ? {} : { filterValueGetter: (p: { data?: Row }) => cellText(col, p.data as Row) }) }
+              ...(col.valuesFilter
+                ? { filter: ValuesFilter, filterParams: { cellText: (row: Row) => cellText(col, row), label: col.header } }
+                // Up to five conditions, joined as the reader chooses.
+                : { filter: col.numeric ? 'agNumberColumnFilter' : 'agTextColumnFilter', filterParams: { maxNumConditions: 5 }, ...(col.numeric ? {} : { filterValueGetter: (p: { data?: Row }) => cellText(col, p.data as Row) }) }) }
           : { filter: false }),
         ...(col.numeric ? numericColumn<Row>() : {}),
         valueFormatter: (p) => cellText(col, p.data as Row),
@@ -286,6 +301,22 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     });
   }, [api, exportFileName]);
 
+  // Escape in an open filter closes the filter and goes no further: it must not also close a dialog the table is in. The listener is the host's own and not a React
+  // handler, since a filter drawn by React (the values filter) reports its events to the grid's React tree and not to the host. A search field with text clears first.
+  useEffect(() => {
+    if (!popupHost || !api) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || api.isDestroyed()) return;
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.type === 'search' && target.value !== '') return;
+      event.stopPropagation();
+      api.hidePopupMenu();
+      returnFocus();
+    };
+    popupHost.addEventListener('keydown', onKey);
+    return () => popupHost.removeEventListener('keydown', onKey);
+  }, [popupHost, api, returnFocus]);
+
   const fits = rows.length <= maxVisibleRows;
   const rowHeight = t ? gridRowHeight(t, toPx, density) : 0;
   const empty = (): ReactNode => <div className={styles.empty}>{emptyMessage}</div>;
@@ -301,7 +332,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
         <ThemedGrid<Row> rowData={rows} columnDefs={columnDefs.defs} suppressHorizontalScroll={!columnDefs.scrolls} ariaLabelledBy={captionId} ariaLabel={caption} fitRows={fits && rows.length > 0} height={rows.length === 0 ? rowHeight * 5 : rowHeight * (maxVisibleRows + 1)} loading={loading} density={density} onReady={setApi} noRowsOverlayComponent={empty} popupParent={popupHost} onRowSelected={onRowSelected} />
       ) : null}
       {/* Escape in an open filter closes the filter and goes no further: it must not also close a dialog the table is in. */}
-      {filterable ? <div ref={setPopupHost} role="presentation" className={styles.popupHost} onKeyDown={(event) => { if (event.key === 'Escape' && api && !api.isDestroyed()) { event.stopPropagation(); api.hidePopupMenu(); filterOpener.current?.focus(); } }} /> : null}
+      {filterable ? <div ref={setPopupHost} role="presentation" className={styles.popupHost} /> : null}
       {rows.length === 0 && emptyAction ? <div className={styles.action}><Button size="small" onClick={emptyAction.onClick}>{emptyAction.label}</Button></div> : null}
     </div>
   );
