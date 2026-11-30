@@ -157,7 +157,6 @@ export const KeyboardOpensFocusesTheSearchAndEscapeClosesInTwoSteps: Story = {
     await userEvent.keyboard('{Escape}');
     await expect(search).toHaveValue('');
     await expect(group).toBeInTheDocument();
-    document.addEventListener('focusin', (e) => console.log('FOCUSIN', (e.target as HTMLElement).className.slice(0, 60), (e.target as HTMLElement).tagName));
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(within(canvasElement.ownerDocument.body).queryByRole('group', { name: 'Vehicle values' })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(filterButton(canvasElement, 'Vehicle')));
