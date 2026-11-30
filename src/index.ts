@@ -39,6 +39,7 @@ export { Tabs, tabId, panelId, type TabItem, type TabsProps } from './components
 export { Chip, type ChipProps } from './components/Chip/Chip';
 export { SearchInput, type SearchInputProps } from './components/SearchInput/SearchInput';
 export { Toggle, type ToggleProps } from './components/Toggle/Toggle';
+export { Checkbox, type CheckboxProps } from './components/Checkbox/Checkbox';
 export { Pagination, type PaginationProps } from './components/Pagination/Pagination';
 export { Modal, type ModalProps } from './components/Modal/Modal';
 export { useDialogOwner } from './components/Modal/dialogOwner';
