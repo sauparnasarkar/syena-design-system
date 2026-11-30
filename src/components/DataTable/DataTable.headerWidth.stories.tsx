@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, waitFor, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { useSynTheme } from '../../theme/SynThemeProvider';
 import { DataTable, type DataTableColumn } from './DataTable';
 
 type Row = { country: string; perPerson: number; share: number; change: number; intensity: number; renewable: number };
@@ -285,7 +286,7 @@ const buttonAndName = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(
 // wraps onto a last line of two words (its width depends on the font) is not needed to put the button on a line of its own.
 const WrappedPair = ({ density }: { density: 'compact' | 'comfortable' }) => (
   <div style={{ padding: 'var(--syn-space-4)', width: '24rem' }}>
-    <style>{'[class*="headerText"] { max-inline-size: 4.5rem; }'}</style>
+    <style>{'[data-syn-part="header-text"] { max-inline-size: 4.5rem; }'}</style>
     <DataTable<Wrapped> columns={wrappedColumns} rows={wrappedRows} caption="Columns too narrow for a name and its button on one line" filterable density={density} />
   </div>
 );
@@ -320,4 +321,25 @@ export const AButtonOnALineOfItsOwnDoesNotCoverTheName: Story = {
 export const AButtonOnALineOfItsOwnDoesNotCoverTheNameInACompactTable: Story = {
   render: () => <WrappedPair density="compact" />,
   play: async ({ canvasElement }) => noOverlap(canvasElement),
+};
+
+// The theme is swapped while the headers are wrapped: the grid draws them again, and the button must still be clear of the name afterwards.
+const SwitchesTheme = () => {
+  const { setChoice } = useSynTheme();
+  return (
+    <>
+      <button type="button" onClick={() => setChoice('ledger')}>Use the ledger theme</button>
+      <WrappedPair density="comfortable" />
+    </>
+  );
+};
+
+export const AButtonOnALineOfItsOwnStaysClearOfTheNameWhenTheThemeChanges: Story = {
+  render: () => <SwitchesTheme />,
+  play: async ({ canvasElement }) => {
+    await noOverlap(canvasElement);
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Use the ledger theme' }));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await noOverlap(canvasElement);
+  },
 };
