@@ -1894,7 +1894,7 @@ with named values; there are no colour-named variants.
   pixels; colour is `currentColor`. Size comes from the icon tokens. Glyphs come from an
   open-licensed set and are imported one at a time; consumers use `Icon` by name and never the
   set directly. Names include `sparkle`, for an assistant, `home`, `correlation`, `sun` and `moon`, for the two colour themes, `previous` and `next`, for stepping
-  through a set, and `calendar` and `document`, for a dated view and a record or filing.
+  through a set, `calendar` and `document`, for a dated view and a record or filing, and `filter`, for a filter button.
 - **Accessibility.** Decorative by default (`aria-hidden`); an icon that carries meaning
   takes a `title`, which becomes its accessible name.
 
@@ -1953,7 +1953,8 @@ with named values; there are no colour-named variants.
 #### DataTable
 
 - **Purpose and props.** A sortable, scrollable data grid built on the grid library. Props:
-  `columns`, `rows`. A column whose values are all numbers is right-aligned without being told.
+  `columns`, `rows`, `exportFileName`, `filterable` and `onFilterChange` (the last three are described under
+  Export and filters in §6.2; a column takes `filterable: false` to opt out). A column whose values are all numbers is right-aligned without being told.
 - **Anatomy and states.** As §6.2, including the grid theme derived from tokens. The first
   column is pinned and the others share the remaining width, so the last column meets the
   right edge of the header and of the container. Props also include `caption`, `loading`,
@@ -2405,6 +2406,7 @@ The header row is sticky at the top of the table's scroll region on `surface-sun
   A table that scrolls sideways says so, in a line under its caption and outside the scrolling area:
   a scrollbar that is hidden until it is touched is no cue, and a cut-off column is easily missed.
 - Copy: selecting cells and copying yields tab-separated values with headers and units.
+- Export and filters, both off unless a table asks for them. *Download CSV*: a secondary small button at the end of the caption row, outside the scrolling region, named "Download CSV" followed by the caption. It exports the rows as the table shows them (its current sort and filters, each cell as written, the header with its unit as the first line), in the browser, and sends nothing. A cell whose text a spreadsheet would run as a formula (starting `=`, `+`, `-` or `@`, but not a plain signed number such as `+9.0%` or `−4`) gets a leading apostrophe. *Column filters*: a filter button in the header of each filterable column, beside the name: a number filter on a numeric column, a text filter on the rest, matched against the text the cell shows. The button is named "Filter" and the column, says "filtered" in its name when it is filtering, and carries a mark on the glyph as well as in words. A column can opt out. A page that wants to say what a filter does not reach (for example that it only searches the rows loaded) draws that notice itself from the table's filter report. A filter is drawn inside the table's own element, fixed over the viewport, so a short table does not clip it and a table in a dialog keeps it inside the dialog; an ancestor that is both transformed and clipped (an animated panel) clips it too, until the shared overlay manager places overlays outside the page's layout.
 
 #### Narrow widths
 

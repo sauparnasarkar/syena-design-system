@@ -41,10 +41,12 @@ export interface ThemedGridProps<Row> {
   defaultColDef?: ColDef<Row>;
   /** Shown instead of rows when there are none: say why, and offer the way out. */
   noRowsOverlayComponent?: () => React.ReactNode;
+  /** Where the grid's own popups (a column's filter) are drawn. By default inside the grid, where a short table clips them; an element that is not clipped lets them hang below the table. */
+  popupParent?: HTMLElement | null;
 }
 
 /** A data grid themed from tokens. The data table component builds on this. */
-export function ThemedGrid<Row>({ rowData, columnDefs, defaultColDef, ariaLabel, ariaLabelledBy, loading, onRowSelected, height, fitRows, suppressHorizontalScroll, density, onReady, noRowsOverlayComponent }: ThemedGridProps<Row>) {
+export function ThemedGrid<Row>({ rowData, columnDefs, defaultColDef, ariaLabel, ariaLabelledBy, loading, onRowSelected, height, fitRows, suppressHorizontalScroll, density, onReady, noRowsOverlayComponent, popupParent }: ThemedGridProps<Row>) {
   const theme = useGridTheme(density);
   const host = useRef<HTMLDivElement>(null);
   const [api, setApi] = useState<GridApi<Row> | null>(null);
@@ -104,6 +106,7 @@ export function ThemedGrid<Row>({ rowData, columnDefs, defaultColDef, ariaLabel,
         suppressRowVirtualisation={fitRows}
         suppressHorizontalScroll={suppressHorizontalScroll}
         noRowsOverlayComponent={noRowsOverlayComponent}
+        popupParent={popupParent ?? undefined}
         loading={loading}
         onRowSelected={(e) => { if (e.node.isSelected() && e.data) onRowSelected?.(e.data); }}
         onGridReady={(e: GridReadyEvent<Row>) => { setApi(e.api); onReady?.(e.api); }}

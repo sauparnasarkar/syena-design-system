@@ -1,7 +1,8 @@
 import type { ColDef, GridApi, ICellRendererParams, IHeaderParams } from 'ag-grid-community';
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { gridRowHeight, type GridDensity } from '../../grid/params';
 import { numericColumn, ThemedGrid } from '../../grid/ThemedGrid';
+import { neutraliseCsvCell } from '../../lib/csv';
 import { formatFigure } from '../Figure/Figure';
 import { useWidth } from '../../hooks/useWidth';
 import { useResolvedTokens } from '../../theme/SynThemeProvider';
@@ -20,6 +21,8 @@ export interface DataTableColumn<Row> {
   /** Stays in view when the table scrolls sideways. The first column is pinned by default. */
   pinned?: boolean;
   sortable?: boolean;
+  /** Opts this one column out of the table's filters when the table has them (`filterable` on the table). */
+  filterable?: boolean;
   /** How a cell is written; a number by default is written with thousands separators, a true minus and `decimals`. */
   format?: (value: unknown, row: Row) => string;
   /** The decimals every number in a numeric column is written with. By default the most any value in the column has, so the column lines up. */
@@ -40,6 +43,23 @@ export interface DataTableProps<Row> {
   emptyMessage?: string;
   emptyAction?: { label: string; onClick: () => void };
   onRowSelected?: (row: Row) => void;
+  /** Adds a "Download CSV" button above the table and names the file (`.csv` is added). It exports the rows as the table shows them: its current sort and filters, each cell as written (its `format`), the header and unit as the first line. Nothing is sent anywhere. A cell that a spreadsheet would run as a formula is neutralised. Left out, there is no button. */
+  exportFileName?: string;
+  /** Puts a filter button in each column header: a number filter on a numeric column, a text filter on the rest, matched against the text the cell shows. A column opts out with `filterable: false`. Left out, there are no filters. */
+  filterable?: boolean;
+  /** Called when the filters change or the rows do, with whether any filter is applied and how many rows are shown out of how many are loaded; `clear` removes every filter. A page that wants to say what a filter does not reach draws that itself. */
+  onFilterChange?: (info: DataTableFilterInfo) => void;
+}
+
+export interface DataTableFilterInfo {
+  /** Whether any column filter is applied. */
+  active: boolean;
+  /** Rows shown after the filters. */
+  shown: number;
+  /** Rows the table was given. */
+  loaded: number;
+  /** Removes every filter. */
+  clear: () => void;
 }
 
 const tokenNames = ['space-2', 'space-4', 'space-8', 'icon-small', 'layout-control-height', 'family-ui', 'family-figure', 'type-text-sm-size', 'type-text-sm-line'] as const;
@@ -52,8 +72,29 @@ const textWidth = (text: string, font: string) => {
   return Math.ceil(ruler.measureText(text).width);
 };
 
-/** A column header: its name, which wraps at spaces, and the unit on its own smaller line, as in `Table`. */
-function ColumnHeader({ displayName, unit, numeric, column, progressSort }: IHeaderParams & { unit?: string; numeric?: boolean }) {
+/** The button that opens a column's filter. It is named for its column, says when the column is filtered, and shows it with a mark on the glyph as well as in words. */
+function FilterButton({ api, column, name, onOpen }: Pick<IHeaderParams, 'api' | 'column'> & { name: string; onOpen?: (opener: HTMLElement) => void }) {
+  const [active, setActive] = useState(column.isFilterActive());
+  useEffect(() => {
+    const listener = () => setActive(column.isFilterActive());
+    column.addEventListener('filterChanged', listener);
+    return () => column.removeEventListener('filterChanged', listener);
+  }, [column]);
+  return (
+    <button
+      type="button"
+      className={[styles.filterButton, active ? styles.filtered : ''].join(' ')}
+      aria-label={active ? `Filter ${name}, filtered` : `Filter ${name}`}
+      aria-haspopup="dialog"
+      onClick={(event) => { event.stopPropagation(); onOpen?.(event.currentTarget); api.showColumnFilter(column); }}
+    >
+      <Icon name="filter" size="small" />
+    </button>
+  );
+}
+
+/** A column header: its name, which wraps at spaces, and the unit on its own smaller line, as in `Table`; the filter button when the column has a filter. */
+function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, column, api, progressSort }: IHeaderParams & { unit?: string; numeric?: boolean; filterable?: boolean; onOpenFilter?: (opener: HTMLElement) => void }) {
   const [sort, setSort] = useState(column.getSort() ?? null);
   useEffect(() => {
     const listener = () => setSort(column.getSort() ?? null);
@@ -67,6 +108,7 @@ function ColumnHeader({ displayName, unit, numeric, column, progressSort }: IHea
         {unit ? <span className={styles.unit}>{unit}</span> : null}
       </span>
       {sort ? <Icon name={sort === 'asc' ? 'up' : 'down'} size="small" /> : null}
+      {filterable ? <FilterButton api={api} column={column} name={displayName} onOpen={onOpenFilter} /> : null}
     </div>
   );
 }
@@ -94,7 +136,7 @@ const cellText = <Row extends object>(col: DataTableColumn<Row>, row: Row) => {
  * least two number columns show beside it; the others take their content width and share the rest, so
  * the last column meets the right edge. Numbers and their headers are right-aligned in the figure face.
  */
-export function DataTable<Row extends object>({ columns: given, rows, caption, maxVisibleRows = 10, loading, density = 'comfortable', emptyMessage = 'Nothing to show.', emptyAction, onRowSelected }: DataTableProps<Row>) {
+export function DataTable<Row extends object>({ columns: given, rows, caption, maxVisibleRows = 10, loading, density = 'comfortable', emptyMessage = 'Nothing to show.', emptyAction, onRowSelected, exportFileName, filterable = false, onFilterChange }: DataTableProps<Row>) {
   // A column that does not say whether it is numeric is, when every value in it that is there is a number. A numeric column
   // that does not say its decimals is written to the most any value in it has, so the figures line up down the column.
   const columns = useMemo(() => given.map((col) => {
@@ -104,6 +146,12 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     return { ...col, numeric, decimals };
   }), [given, rows]);
   const captionId = useId();
+  // A column's filter is drawn in a host of its own, fixed over the viewport so that a short table does not clip it. The host stays inside the table's own element, so a table in a dialog keeps its filter
+  // inside the dialog (not made inert with the page behind it), and nothing is created outside the table.
+  const [popupHost, setPopupHost] = useState<HTMLElement | null>(null);
+  // The button that opened the filter now showing, so that closing it with Escape puts focus back there.
+  const filterOpener = useRef<HTMLElement | null>(null);
+  const rememberOpener = useCallback((opener: HTMLElement) => { filterOpener.current = opener; }, []);
   const t = useResolvedTokens(tokenNames);
   const [wrap, width] = useWidth<HTMLDivElement>();
   // Widths are measured with the faces the grid draws in, so wait until they are loaded.
@@ -149,8 +197,20 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
         headerComponent: ColumnHeader,
         // The header is as tall as its tallest name once it wraps, and no shorter than a row.
         autoHeaderHeight: true,
-        headerComponentParams: { unit: col.unit, numeric: !!col.numeric },
+        headerComponentParams: { unit: col.unit, numeric: !!col.numeric, filterable: filterable && col.filterable !== false, onOpenFilter: rememberOpener },
         sortable: col.sortable ?? true,
+        // A filter matches what the cell shows: a number by its value, anything else by its text.
+        ...(filterable && col.filterable !== false
+          ? {
+              // Keys pressed on a filter button are the button's own (Enter opens it, Tab moves to the next button, Escape goes on to a dialog), and Tab on a header
+              // that has one moves into it: the grid's header navigation leaves both alone, so the buttons are reachable from the keyboard and not only by a click.
+              suppressHeaderKeyboardEvent: ({ event }: { event: KeyboardEvent }) => {
+                const target = event.target;
+                if (!(target instanceof HTMLElement)) return false;
+                return target.closest('button') !== null || (event.key === 'Tab' && target.classList.contains('ag-header-cell') && target.querySelector('button') !== null);
+              },
+              filter: col.numeric ? 'agNumberColumnFilter' : 'agTextColumnFilter', ...(col.numeric ? {} : { filterValueGetter: (p: { data?: Row }) => cellText(col, p.data as Row) }) }
+          : { filter: false }),
         ...(col.numeric ? numericColumn<Row>() : {}),
         valueFormatter: (p) => cellText(col, p.data as Row),
       } satisfies ColDef<Row>;
@@ -169,7 +229,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       return { ...base, flex: info[i].whole, minWidth: min };
     });
     return { defs, scrolls: total > width };
-  }, [columns, rows, t, width, fontsReady]);
+  }, [columns, rows, t, width, fontsReady, filterable, rememberOpener]);
 
   // Row heights follow the wrapped labels, so they are measured again whenever the columns change width,
   // the rows change, or a face finishes loading; the grid then re-fits its height to the new rows.
@@ -188,17 +248,60 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     };
   }, [api, columnDefs, rows]);
 
+  // The page is told when the filters or the rows change, and only when what it is told differs: it often builds `rows` afresh on every render, and a callback
+  // that set state on every report would never settle.
+  const latestOnFilterChange = useRef(onFilterChange);
+  useEffect(() => { latestOnFilterChange.current = onFilterChange; });
+  const loaded = rows.length;
+  const reportsFilters = onFilterChange !== undefined;
+  useEffect(() => {
+    if (!api || api.isDestroyed() || !reportsFilters) return undefined;
+    const clear = () => { if (!api.isDestroyed()) api.setFilterModel(null); };
+    let last = '';
+    const report = () => {
+      if (api.isDestroyed()) return;
+      const info = { active: api.isAnyFilterPresent(), shown: api.getDisplayedRowCount(), loaded, clear };
+      const key = `${info.active}|${info.shown}|${info.loaded}`;
+      if (key === last) return;
+      last = key;
+      latestOnFilterChange.current?.(info);
+    };
+    api.addEventListener('filterChanged', report);
+    api.addEventListener('modelUpdated', report);
+    report();
+    return () => { if (!api.isDestroyed()) { api.removeEventListener('filterChanged', report); api.removeEventListener('modelUpdated', report); } };
+  }, [api, loaded, reportsFilters]);
+
+  const exportCsv = useCallback(() => {
+    if (!api || api.isDestroyed() || !exportFileName) return;
+    api.exportDataAsCsv({
+      fileName: exportFileName,
+      processHeaderCallback: ({ column }) => {
+        const def = column.getColDef();
+        const unit = (def.headerComponentParams as { unit?: string } | undefined)?.unit;
+        // A header is text the page wrote, so it is guarded like a cell.
+        return neutraliseCsvCell(unit ? `${def.headerName ?? ''} (${unit})` : (def.headerName ?? ''));
+      },
+      processCellCallback: ({ value, formatValue }) => neutraliseCsvCell(formatValue(value) ?? value),
+    });
+  }, [api, exportFileName]);
+
   const fits = rows.length <= maxVisibleRows;
   const rowHeight = t ? gridRowHeight(t, toPx, density) : 0;
   const empty = (): ReactNode => <div className={styles.empty}>{emptyMessage}</div>;
 
   return (
     <div ref={wrap} className={styles.wrap}>
-      <p id={captionId} className={styles.caption}>{caption}</p>
+      <div className={styles.captionRow}>
+        <p id={captionId} className={styles.caption}>{caption}</p>
+        {exportFileName ? <Button size="small" icon="download" aria-label={`Download CSV: ${caption}`} disabled={!api} onClick={exportCsv}>Download CSV</Button> : null}
+      </div>
       {columnDefs?.scrolls ? <p className={styles.caption}>Scroll sideways to see every column.</p> : null}
       {columnDefs ? (
-        <ThemedGrid<Row> rowData={rows} columnDefs={columnDefs.defs} suppressHorizontalScroll={!columnDefs.scrolls} ariaLabelledBy={captionId} ariaLabel={caption} fitRows={fits && rows.length > 0} height={rows.length === 0 ? rowHeight * 5 : rowHeight * (maxVisibleRows + 1)} loading={loading} density={density} onReady={setApi} noRowsOverlayComponent={empty} onRowSelected={onRowSelected} />
+        <ThemedGrid<Row> rowData={rows} columnDefs={columnDefs.defs} suppressHorizontalScroll={!columnDefs.scrolls} ariaLabelledBy={captionId} ariaLabel={caption} fitRows={fits && rows.length > 0} height={rows.length === 0 ? rowHeight * 5 : rowHeight * (maxVisibleRows + 1)} loading={loading} density={density} onReady={setApi} noRowsOverlayComponent={empty} popupParent={popupHost} onRowSelected={onRowSelected} />
       ) : null}
+      {/* Escape in an open filter closes the filter and goes no further: it must not also close a dialog the table is in. */}
+      {filterable ? <div ref={setPopupHost} role="presentation" className={styles.popupHost} onKeyDown={(event) => { if (event.key === 'Escape' && api && !api.isDestroyed()) { event.stopPropagation(); api.hidePopupMenu(); filterOpener.current?.focus(); } }} /> : null}
       {rows.length === 0 && emptyAction ? <div className={styles.action}><Button size="small" onClick={emptyAction.onClick}>{emptyAction.label}</Button></div> : null}
     </div>
   );
