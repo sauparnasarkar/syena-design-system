@@ -101,6 +101,7 @@
     "ratio": 1.2,
     "reflowFloorPx": 320,
     "touchTargetPx": 44,
+    "minimumTargetPx": 24,
     "labelCharacters": 20,
     "ringDivisor": 3,
     "moduleExponent": 3,

@@ -39,7 +39,7 @@
     "radius": { "elements": ["control", "card", "pill"] },
     "layout": {
       "elements": [
-        "control-height", "control-height-sm", "control-height-touch", "rail-width-collapsed", "rail-width-expanded",
+        "control-height", "control-height-sm", "control-height-touch", "target-min", "rail-width-collapsed", "rail-width-expanded",
         "bar-height", "gutter", "page-gutter", "module-min", "stat-min", "field-min", "content-max", "border-hairline", "focus-ring-width"
       ]
     },

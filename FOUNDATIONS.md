@@ -140,6 +140,7 @@ average advance of the text face.
 | Layout | `σ` | Layout ratio, for minimum widths and breakpoints. | 1.2 |
 | Layout | `W` | Reflow floor: the narrowest viewport the layout must support without two-dimensional scrolling. | 320 px |
 | Layout | `T` | Touch target: the minimum height of a touch control. | 44 px |
+| Layout | `M` | Minimum target: the smallest width and height of a small control (WCAG 2.2 target size, minimum). In CSS pixels, so it does not follow the reader's root font size. | 24 px |
 | Colour | `τ` | Colour step ratio, for ramp lightness and opacities. | 1.2 |
 | Colour | `L₀` | Lightest ramp step. | 0.9875 |
 | Motion | `f` | Frame time of a 60 Hz display. | 16.667 ms |
@@ -343,6 +344,7 @@ Hairlines are one pixel. The focus ring is `⌈u / 3⌉` pixels wide.
 control-height         = lineHeight(text-md) + 2 · space(2)
 control-height-sm      = lineHeight(text-sm) + 2 · space(1)
 control-height-touch   = max(control-height, T)
+target-min             = M                                  in CSS pixels, not rem
 rail-width-collapsed   = control-height + 2 · space(2)
 rail-width-expanded    = round(rail-width-collapsed + N · c · b + 2 · space(3))
                          N = 20 characters (the longest navigation label), c = mean
@@ -362,6 +364,7 @@ content-max            = bp-wide                            widest the content a
 | `control-height` | 36 px | 2.25 |
 | `control-height-sm` | 32 px | 2 |
 | `control-height-touch` | 44 px | 2.75 |
+| `target-min` | 24 px | — |
 | `rail-width-collapsed` | 52 px | 3.25 |
 | `rail-width-expanded` | 218 px | 13.625 |
 | `bar-height` | 56 px | 3.5 |

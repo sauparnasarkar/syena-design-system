@@ -450,6 +450,10 @@
       "$type": "dimension",
       "$value": "2.75rem"
     },
+    "target-min": {
+      "$type": "dimension",
+      "$value": "24px"
+    },
     "rail-width-collapsed": {
       "$type": "dimension",
       "$value": "3.25rem"
