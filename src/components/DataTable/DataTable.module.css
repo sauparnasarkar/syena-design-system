@@ -53,10 +53,10 @@
 }
 
 .nameLine {
-  /* The name's line is set from the text step's own line height, so the button's box can be made to hang by exactly what it exceeds the line by, whatever size the
-     reader has set the root to; the unit below starts clear of that. */
-  line-height: var(--syn-type-text-sm-line);
-  padding-block-end: calc((max(var(--syn-layout-target-min), calc(var(--syn-icon-small) + var(--syn-space-1) * 4 / 3)) - var(--syn-type-text-sm-line)) / 2);
+  /* The grid clips what hangs below the header, so the room is kept for every filtered header and not only one with a unit: without it the bottom of the button's box
+     is cut off and cannot be clicked. The button's box hangs below the name's last line by what it exceeds the line by (a line is `1lh`, the grid's own, whatever size the reader has set the root to);
+     the unit below starts clear of that. */
+  padding-block-end: calc((max(var(--syn-layout-target-min), calc(var(--syn-icon-small) + var(--syn-space-1) * 4 / 3)) - 1lh) / 2);
 }
 
 .unit {
@@ -87,7 +87,10 @@
   min-inline-size: var(--syn-layout-target-min);
   block-size: max(var(--syn-layout-target-min), calc(var(--syn-icon-small) + var(--syn-space-1) * 4 / 3));
   padding-inline: var(--syn-space-1);
-  margin-block: calc((var(--syn-type-text-sm-line) - max(var(--syn-layout-target-min), calc(var(--syn-icon-small) + var(--syn-space-1) * 4 / 3))) / 2);
+  margin-inline-start: var(--syn-space-2);
+  /* Top-aligned, so its margin box is exactly the line and the line is not stretched by a box that sits a little off the line's centre. */
+  vertical-align: top;
+  margin-block: calc((1lh - max(var(--syn-layout-target-min), calc(var(--syn-icon-small) + var(--syn-space-1) * 4 / 3))) / 2);
   border: 0;
   border-radius: var(--syn-radius-control);
   background: transparent;

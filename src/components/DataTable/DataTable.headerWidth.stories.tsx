@@ -50,8 +50,8 @@ const Pair = ({ width }: { width: string }) => (
 
 const rowHeight = (el: HTMLElement) => Math.max(...[...el.querySelectorAll<HTMLElement>('.ag-header-cell')].map((cell) => Math.round(cell.getBoundingClientRect().height)));
 const LINE = 18;
-/** A line, and the few pixels a filtered header's lines are set taller by and the clearance it keeps between its name and its unit. */
-const ALLOWED = LINE + 10;
+/** A line, and the few pixels of clearance a filtered header keeps between its name and its unit. */
+const ALLOWED = LINE + 4;
 
 /**
  * The button costs room, so a packed table cannot always keep every header on the lines it had; what it must keep is the header row and each header's own text
@@ -171,6 +171,93 @@ export const TheButtonKeepsItsMinimumTargetAndItsClearanceAtASmallerRootSize: St
       }
     } finally {
       root.style.fontSize = before;
+    }
+  },
+};
+
+type Short = { country: string; bau: number; ndc: number };
+const shortRows: Short[] = [{ country: 'Exampleland', bau: 12.5, ndc: 9.1 }, { country: 'Sampleton', bau: 3.2, ndc: 2.8 }];
+const shortColumns: DataTableColumn<Short>[] = [
+  { key: 'country', header: 'Country' },
+  { key: 'bau', header: 'BAU', unit: 'MtCO₂', numeric: true },
+  { key: 'ndc', header: 'NDC', unit: 'MtCO₂', numeric: true },
+];
+
+export const AOneLineNameWithAUnitGrowsByNoMoreThanItsClearance: Story = {
+  render: () => (
+    <div style={{ display: 'grid', gap: 'var(--syn-space-5)', padding: 'var(--syn-space-4)', width: '40rem' }}>
+      <section aria-label="Plain"><DataTable<Short> columns={shortColumns} rows={shortRows} caption="Without filters" /></section>
+      <section aria-label="Filtered"><DataTable<Short> columns={shortColumns} rows={shortRows} caption="With filters" filterable /></section>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvasElement.querySelectorAll('.ag-row').length).toBeGreaterThan(3));
+    // A short name over a unit, the commonest header of a table of measurements: the button costs its clearance and no more.
+    await waitFor(() => expect(rowHeight(canvas.getByRole('region', { name: 'Filtered' }))).toBeLessThanOrEqual(rowHeight(canvas.getByRole('region', { name: 'Plain' })) + 4));
+  },
+};
+
+type Models = Record<string, unknown>;
+const modelNames = ['country', 'best_model', 'ets_mae', 'ets_rmse', 'arima_mae', 'arima_rmse', 'naive_mae', 'naive_rmse'];
+const modelColumns: DataTableColumn<Models>[] = modelNames.map((key) => ({ key, header: key.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') }));
+const modelRows: Models[] = [
+  { country: 'Exampleland', best_model: 'ETS', ets_mae: 12.512, ets_rmse: 14.2, arima_mae: 11.1, arima_rmse: 13.3, naive_mae: 20.2, naive_rmse: 22.2 },
+  { country: 'Sampleton', best_model: 'ARIMA', ets_mae: 3.2, ets_rmse: 2.8, arima_mae: 1.1, arima_rmse: 1.3, naive_mae: 5.2, naive_rmse: 6.2 },
+];
+
+/** Waits until a table's header row has stopped changing height (fonts load and the grid sizes its columns and then its header after the first draw). */
+const settledHeight = async (el: HTMLElement) => {
+  await document.fonts.ready;
+  let last = -1;
+  let steady = 0;
+  while (steady < 5) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const now = rowHeight(el);
+    steady = now === last ? steady + 1 : 0;
+    last = now;
+  }
+  return last;
+};
+
+/** The button's box hangs a few pixels below the name's last line, and the header keeps room for it so the grid does not clip it: the most a filtered header grows. */
+const HANG = 4;
+
+export const HeadersWithoutAUnitGrowByNoMoreThanTheRoomForTheButton: Story = {
+  render: () => (
+    <div style={{ display: 'grid', gap: 'var(--syn-space-5)', padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}>
+      <section aria-label="Plain"><DataTable<Models> columns={modelColumns} rows={modelRows} caption="Without filters" /></section>
+      <section aria-label="Filtered"><DataTable<Models> columns={modelColumns} rows={modelRows} caption="With filters" filterable /></section>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvasElement.querySelectorAll('.ag-row').length).toBeGreaterThan(3));
+    const plain = await settledHeight(canvas.getByRole('region', { name: 'Plain' }));
+    const filtered = await settledHeight(canvas.getByRole('region', { name: 'Filtered' }));
+    await expect(filtered).toBeLessThanOrEqual(plain + HANG);
+  },
+};
+
+export const TheWholeOfEveryFilterButtonCanBeClicked: Story = {
+  render: () => (
+    <div style={{ padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}>
+      <DataTable<Models> columns={modelColumns} rows={modelRows} caption="With filters" filterable />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelectorAll('.ag-row').length).toBeGreaterThan(1));
+    await settledHeight(canvasElement);
+    // The buttons in view of the header: the table may scroll sideways, and a column beyond its edge is clipped.
+    const view = canvasElement.querySelector('.ag-root-wrapper')!.getBoundingClientRect();
+    const buttons = within(canvasElement).getAllByRole('button', { name: /^Filter / }).filter((button) => button.getBoundingClientRect().right < view.right && button.getBoundingClientRect().left > view.left);
+    await expect(buttons.length).toBeGreaterThan(3);
+    for (const button of buttons) {
+      const box = button.getBoundingClientRect();
+      const x = (box.left + box.right) / 2;
+      // The middle and the bottom edge of the box reach the button: nothing clips it, and the grid's rows below do not take its lower part. (Its top edge may meet the
+      // line of the name above it, where the box hangs into that line by a few pixels: a click there is the text's own.)
+      for (const y of [(box.top + box.bottom) / 2, box.bottom - 1]) await expect(document.elementFromPoint(x, y)?.closest('button')).toBe(button);
     }
   },
 };

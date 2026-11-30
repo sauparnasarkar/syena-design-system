@@ -313,3 +313,33 @@ export const TabOrderGrowsWithATypedSearchAndAChoice: Story = {
     await expect(order.map((name) => name.replace(/, \d+ shown$/, ''))).toEqual(['Clear search', 'Select all', 'Select none', 'Clear', 'ETF (2)']);
   },
 };
+
+export const ClearKeepsFocusInTheFilterSoEscapeStillClosesIt: Story = {
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const group = await open(canvasElement);
+    const filter = group.parentElement as HTMLElement;
+    await userEvent.click(tick(group, /^ETF/));
+    await userEvent.click(tick(group, /^Mutual/));
+    await waitFor(() => expect(shownRows(canvasElement)).toBe(5));
+    // Clear removes the filter, and with it its own reason to be available: focus must not be lost with it.
+    await userEvent.click(within(filter).getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(shownRows(canvasElement)).toBe(7));
+    await expect(filter.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(body(canvasElement).queryByRole('group', { name: 'Vehicle values' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(filterButton(canvasElement, 'Vehicle')));
+  },
+};
+
+export const SelectNoneKeepsFocusInTheFilterToo: Story = {
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const group = await open(canvasElement);
+    const filter = group.parentElement as HTMLElement;
+    await userEvent.type(within(filter).getByRole('searchbox'), 'zzz');
+    // Nothing is listed, so the buttons that act on the list are unavailable; focus stays in the filter all the same.
+    await waitFor(() => expect(within(filter).getByRole('button', { name: /^Select none/ })).toBeDisabled());
+    await expect(filter.contains(document.activeElement)).toBe(true);
+  },
+};
