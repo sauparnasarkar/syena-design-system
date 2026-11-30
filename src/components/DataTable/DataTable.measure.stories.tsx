@@ -90,3 +90,21 @@ export const ANumericColumnWrittenAsWordsIsMeasuredFromWhatItWrites: StoryObj<ty
     nothingClipped(canvasElement);
   },
 };
+
+// Twenty distinct values of six emoji families each: drawn narrow, but ranked wide if each character is counted on its own; and a word of Ws that really is wider.
+type Shaped = { label: string };
+const family = '👩\u200d👩\u200d👧\u200d👦';
+const shapedRows: Shaped[] = [...Array.from({ length: 20 }, (_, i) => ({ label: `${family.repeat(6)}${String(i).padStart(2, '0')}` })), { label: 'W'.repeat(20) }];
+export const ASequenceDrawnAsOneGlyphDoesNotDisplaceAWiderWord: StoryObj<typeof DataTable<Shaped>> = {
+  render: () => (
+    <div style={{ padding: 'var(--syn-space-4)', width: '16rem' }}>
+      <DataTable<Shaped> columns={[{ key: 'label', header: 'Label' }]} rows={shapedRows} caption="Values drawn in very different widths. Illustrative values." maxVisibleRows={40} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const wide = [...canvasElement.querySelectorAll<HTMLElement>('.ag-cell')].find((cell) => cell.textContent === 'W'.repeat(20));
+    await expect(wide).toBeDefined();
+    nothingClipped(canvasElement);
+  },
+};

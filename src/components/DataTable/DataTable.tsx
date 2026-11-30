@@ -76,20 +76,20 @@ const textWidth = (text: string, font: string) => {
   return Math.ceil(ruler.measureText(text).width);
 };
 
-/** Each character's own width in a face, measured once, unrounded: what a column's strings are ranked by (see `widestSample`). */
+/** Each unit's own width in a face (a character, or a sequence drawn as one glyph), measured once, unrounded: what a column's strings are ranked by (see `widestSample`). */
 const advances = new Map<string, Map<string, number>>();
 const advanceIn = (font: string) => {
   let known = advances.get(font);
   if (!known) { known = new Map(); advances.set(font, known); }
   const table = known;
-  return (character: string) => {
-    let width = table.get(character);
+  return (unit: string) => {
+    let width = table.get(unit);
     if (width === undefined) {
       ruler ??= document.createElement('canvas').getContext('2d');
       if (!ruler) return 8;
       ruler.font = font;
-      width = ruler.measureText(character).width;
-      table.set(character, width);
+      width = ruler.measureText(unit).width;
+      table.set(unit, width);
     }
     return width;
   };
