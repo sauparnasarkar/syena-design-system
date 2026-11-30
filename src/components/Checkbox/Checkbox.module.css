@@ -1,14 +1,10 @@
 .checkbox {
-  display: inline-grid;
-  color: var(--syn-color-text-secondary);
-  font: var(--syn-type-text-md-weight) var(--syn-type-text-md-size) / var(--syn-type-text-md-line) var(--syn-type-text-md-family);
-}
-
-.row {
   position: relative;
   display: inline-flex;
   align-items: flex-start;
   gap: var(--syn-space-3);
+  color: var(--syn-color-text-secondary);
+  font: var(--syn-type-text-md-weight) var(--syn-type-text-md-size) / var(--syn-type-text-md-line) var(--syn-type-text-md-family);
   cursor: pointer;
 }
 
@@ -54,31 +50,29 @@
   outline-offset: var(--syn-layout-focus-ring-width);
 }
 
-.row:hover .input:not(:disabled):not(:checked):not(:indeterminate) + .box {
+.checkbox:hover .input:not(:disabled):not(:checked):not(:indeterminate) + .box {
   background: var(--syn-color-surface-sunken);
 }
 
-.row:hover .input:not(:disabled):is(:checked, :indeterminate) + .box {
+.checkbox:hover .input:not(:disabled):is(:checked, :indeterminate) + .box {
   border-color: var(--syn-color-accent-hover);
   background: var(--syn-color-accent-hover);
 }
 
-.label {
+.text {
+  display: grid;
+  gap: var(--syn-space-1);
   min-width: 0;
   padding-block: calc((var(--syn-space-5) - var(--syn-type-text-md-line)) / 2);
 }
 
 .description {
-  margin-inline-start: calc(var(--syn-space-5) + var(--syn-space-3));
   color: var(--syn-color-text-muted);
   font: var(--syn-type-caption-weight) var(--syn-type-caption-size) / var(--syn-type-caption-line) var(--syn-type-caption-family);
 }
 
 .disabled {
   color: var(--syn-color-text-disabled);
-}
-
-.disabled .row {
   cursor: default;
 }
 
@@ -95,7 +89,7 @@
 
 /* A touch device gets a row as tall as a touch control, the whole row being the target. */
 @media (pointer: coarse) {
-  .row {
+  .checkbox {
     align-items: center;
     min-height: var(--syn-layout-control-height-touch);
   }
@@ -106,7 +100,7 @@
     height: 100%;
   }
 
-  .label {
+  .text {
     padding-block: 0;
   }
 }

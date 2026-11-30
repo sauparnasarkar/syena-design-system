@@ -25,29 +25,29 @@ export function Checkbox({ checked, onChange, label, description, indeterminate 
     if (input.current) input.current.indeterminate = indeterminate;
   });
   return (
-    <div className={[styles.checkbox, disabled ? styles.disabled : ''].filter(Boolean).join(' ')}>
-      <label className={styles.row}>
-        <input
-          ref={input}
-          type="checkbox"
-          className={styles.input}
-          checked={checked}
-          disabled={disabled}
-          aria-describedby={description ? descriptionId : undefined}
-          onChange={(event) => {
-            const box = event.target;
-            // Activating a mixed box chooses everything it stands for, whatever `checked` says.
-            onChange(indeterminate ? true : box.checked);
-            box.indeterminate = indeterminate;
-          }}
-        />
-        <span className={styles.box} aria-hidden="true">
-          {indeterminate ? <span className={styles.dash} /> : checked ? <Icon name="check" size="small" /> : null}
-        </span>
+    <label className={[styles.checkbox, disabled ? styles.disabled : ''].filter(Boolean).join(' ')}>
+      <input
+        ref={input}
+        type="checkbox"
+        className={styles.input}
+        checked={checked}
+        disabled={disabled}
+        aria-describedby={description ? descriptionId : undefined}
+        onChange={(event) => {
+          const box = event.target;
+          // Activating a mixed box chooses everything it stands for, whatever `checked` says.
+          onChange(indeterminate ? true : box.checked);
+          box.indeterminate = indeterminate;
+        }}
+      />
+      <span className={styles.box} aria-hidden="true">
+        {indeterminate ? <span className={styles.dash} /> : checked ? <Icon name="check" size="small" /> : null}
+      </span>
+      <span className={styles.text}>
         <span className={styles.label}>{label}</span>
-      </label>
-      {/* Outside the label, so it is read as the box's description and not also as part of its name. */}
-      {description ? <span id={descriptionId} className={styles.description}>{description}</span> : null}
-    </div>
+        {/* Inside the label so that it is part of the target, and hidden from the name so that it is read once, as the description. */}
+        {description ? <span id={descriptionId} aria-hidden="true" className={styles.description}>{description}</span> : null}
+      </span>
+    </label>
   );
 }

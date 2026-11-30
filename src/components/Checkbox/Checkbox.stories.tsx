@@ -49,6 +49,14 @@ export const TheDescriptionIsReadWithTheBoxAndIsNotPartOfItsName: Story = {
   },
 };
 
+export const TheDescriptionIsPartOfTheTarget: Story = {
+  render: () => <Demo description="14 rows" />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByText('14 rows'));
+    await expect(within(canvasElement).getByRole('checkbox')).toBeChecked();
+  },
+};
+
 const reported = fn();
 export const ActivatingAMixedBoxReportsTrueWhateverCheckedSays: Story = {
   // Ticked and mixed together is a state a page can hold; the box still chooses everything, as the contract says.
