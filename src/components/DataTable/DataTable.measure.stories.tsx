@@ -79,7 +79,7 @@ const codedColumns: DataTableColumn<Coded>[] = [
 const codedRows: Coded[] = [...Array.from({ length: 30 }, (_, i) => ({ code: `row ${i}`, value: 111111111 + i })), { code: 'wide', value: 1 }];
 export const ANumericColumnWrittenAsWordsIsMeasuredFromWhatItWrites: StoryObj<typeof DataTable<Coded>> = {
   render: () => (
-    <div style={{ padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}>
+    <div style={{ padding: 'var(--syn-space-4)', width: '13rem' }}>
       <DataTable<Coded> columns={codedColumns} rows={codedRows} caption="Values, one of them written as a word. Illustrative values." maxVisibleRows={40} />
     </div>
   ),
