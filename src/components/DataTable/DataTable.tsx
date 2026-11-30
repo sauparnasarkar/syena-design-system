@@ -4,7 +4,7 @@ import { gridRowHeight, type GridDensity } from '../../grid/params';
 import { numericColumn, ThemedGrid } from '../../grid/ThemedGrid';
 import { ValuesFilter } from '../../grid/ValuesFilter';
 import { neutraliseCsvCell } from '../../lib/csv';
-import { distinctWords, widestSample } from '../../lib/widestText';
+import { distinctWords, widestCandidates } from '../../lib/widestText';
 import { formatFigure } from '../Figure/Figure';
 import { useWidth } from '../../hooks/useWidth';
 import { useResolvedTokens } from '../../theme/SynThemeProvider';
@@ -76,20 +76,20 @@ const textWidth = (text: string, font: string) => {
   return Math.ceil(ruler.measureText(text).width);
 };
 
-/** Each unit's own width in a face (a character, or a sequence drawn as one glyph), measured once, unrounded: what a column's strings are ranked by (see `widestSample`). */
+/** Each character's own width in a face, measured once, unrounded: what a column's plain strings are ranked by (see `widestCandidates`). */
 const advances = new Map<string, Map<string, number>>();
 const advanceIn = (font: string) => {
   let known = advances.get(font);
   if (!known) { known = new Map(); advances.set(font, known); }
   const table = known;
-  return (unit: string) => {
-    let width = table.get(unit);
+  return (character: string) => {
+    let width = table.get(character);
     if (width === undefined) {
       ruler ??= document.createElement('canvas').getContext('2d');
       if (!ruler) return 8;
       ruler.font = font;
-      width = ruler.measureText(unit).width;
-      table.set(unit, width);
+      width = ruler.measureText(character).width;
+      table.set(character, width);
     }
     return width;
   };
@@ -222,10 +222,10 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       // Whole text: the widest cell. Never narrower than the longest word anywhere in the column, header included.
       // Ranked by real character widths, whatever a column's `format` writes (a numeric column can be written as words).
       const advance = advanceIn(cellFont);
-      const whole = widest(widestSample(texts, advance), cellFont);
+      const whole = widest(widestCandidates(texts, advance), cellFont);
       // A column with a filter keeps the room its header had without one, so the button does not make the name wrap a line further.
       const reserve = filterable && col.filterable !== false ? filterButton : 0;
-      const word = Math.max(widest(widestSample(distinctWords(texts), advance), cellFont), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
+      const word = Math.max(widest(widestCandidates(distinctWords(texts), advance), cellFont), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
             // Wide cells set the width: the button's room is added to theirs, so the header keeps the room it had without a filter.
       return { whole: slack(Math.max(whole + reserve, word)), word: slack(word) };
     });
