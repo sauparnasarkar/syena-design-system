@@ -35,12 +35,15 @@ const toneClass: Record<Tone, string> = {
 const MINUS = '−';
 
 // A formatter is costly to build (about fifteen microseconds) and a table writes one for every cell: one for each locale and number of decimals is kept.
+// Bounded, so that a process that formats with locales it is given (a server) cannot grow it without limit: the oldest is dropped past the bound.
+const FORMATTER_LIMIT = 64;
 const formatters = new Map<string, Intl.NumberFormat>();
 const formatterFor = (locale: string, decimals: number | undefined) => {
   const key = `${locale}|${decimals ?? ''}`;
   let formatter = formatters.get(key);
   if (!formatter) {
     formatter = new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    if (formatters.size >= FORMATTER_LIMIT) formatters.delete(formatters.keys().next().value as string);
     formatters.set(key, formatter);
   }
   return formatter;

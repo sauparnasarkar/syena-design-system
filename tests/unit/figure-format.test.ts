@@ -24,4 +24,22 @@ describe('formatFigure', () => {
     for (let i = 0; i < 1000; i += 1) formatFigure(i, { decimals: 0, locale: 'de-DE' });
     expect(built).toBe(2);
   });
+
+  it('keeps no more than a bounded number of formatters, dropping the oldest', () => {
+    const real = Intl.NumberFormat;
+    let built = 0;
+    vi.spyOn(Intl, 'NumberFormat').mockImplementation(function (this: unknown, ...args: ConstructorParameters<typeof Intl.NumberFormat>) {
+      built += 1;
+      return new real(...args);
+    } as unknown as typeof Intl.NumberFormat);
+    const locale = (i: number) => `en-US-x-t${i}`;
+    for (let i = 0; i < 100; i += 1) formatFigure(1, { locale: locale(i) });
+    expect(built).toBe(100);
+    // The latest are still kept...
+    formatFigure(1, { locale: locale(99) });
+    expect(built).toBe(100);
+    // ...and the oldest have been dropped, so they are built again.
+    formatFigure(1, { locale: locale(0) });
+    expect(built).toBe(101);
+  });
 });
