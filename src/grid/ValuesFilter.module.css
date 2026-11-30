@@ -1,0 +1,29 @@
+.filter {
+  display: grid;
+  gap: var(--syn-space-3);
+  box-sizing: border-box;
+  min-width: calc(var(--syn-space-10) * 2);
+  max-width: calc(var(--syn-space-10) * 3);
+  padding: var(--syn-space-4);
+  color: var(--syn-color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--syn-space-2);
+}
+
+.status {
+  margin: 0;
+  color: var(--syn-color-text-muted);
+  font: var(--syn-type-caption-weight) var(--syn-type-caption-size) / var(--syn-type-caption-line) var(--syn-type-caption-family);
+}
+
+.list {
+  display: grid;
+  gap: var(--syn-space-2);
+  max-height: calc(var(--syn-space-10) * 2);
+  overflow-y: auto;
+  padding-inline-end: var(--syn-space-2);
+}
