@@ -98,14 +98,18 @@ describe('widestWidth', () => {
     expect(asked.length).toBeLessThanOrEqual(BATCH_SIZE * 2);
   });
 
-  it('looks up kerning only for strings with a letter, not for figures and their punctuation', () => {
-    const pairs: string[] = [];
-    const pairAdjust = (previous: string, next: string) => { pairs.push(previous + next); return 0; };
-    const many = Array.from({ length: EXACT_LIMIT + 5 }, (_, i) => `${1000 + i},${i}.5`);
-    widestWidth(many, { widthOf, pairAdjust, measure: kerned().measure });
-    expect(pairs).toEqual([]);
-    widestWidth(['Fund 1'], { widthOf, pairAdjust, measure: kerned().measure });
-    expect(pairs.length).toBeGreaterThan(0);
+  it('stops after a handful of measurements for figures in a face that kerns digit pairs', () => {
+    // Ten thousand distinct strings that begin with twenty 1s, in a face that tucks each "11" pair in by 0.1 em: without the pairs in the estimate every sum stays above
+    // every measured width and every string would be measured.
+    const adjust = (previous: string, next: string) => (previous === '1' && next === '1' ? -0.1 : 0);
+    const strings = Array.from({ length: 10_000 }, (_, i) => `${'1'.repeat(20)}${String(i).padStart(5, '0')}`);
+    const asked: string[] = [];
+    const measure = (batch: string[]) => batch.map((text) => { asked.push(text); return summedWidth(text, widthOf, adjust); });
+    widestWidth(strings, { widthOf, pairAdjust: adjust, measure });
+    expect(asked.length).toBeLessThanOrEqual(BATCH_SIZE * 2);
+    asked.length = 0;
+    widestWidth(strings, { widthOf, measure });
+    expect(asked.length).toBe(strings.length);
   });
 
   it('measures only a handful of strings when the sums and the true widths agree', () => {
@@ -138,6 +142,16 @@ describe('pairAdjuster', () => {
     for (let i = 0; i < 100; i += 1) adjust('A', 'V');
     expect(measured).toBe(1);
     expect(adjust('A', 'V')).toBeCloseTo(-0.1);
+  });
+
+  it('keeps pairs of ASCII characters in a flat table and measures each once', () => {
+    let measured = 0;
+    const adjust = pairAdjuster((character) => character.charCodeAt(0) / 100, (pair) => { measured += 1; return pair.length * 0.5; });
+    for (let i = 0; i < 1000; i += 1) adjust('1', '1');
+    expect(measured).toBe(1);
+    expect(adjust('1', '1')).toBeCloseTo(1 - 0.49 - 0.49);
+    adjust('1', '2');
+    expect(measured).toBe(2);
   });
 
   it('neither measures nor stores a pair with a Chinese, Japanese or Korean character', () => {

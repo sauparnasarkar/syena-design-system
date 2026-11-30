@@ -113,15 +113,22 @@ const advanceIn = (font: string) => {
   let known = advances.get(font);
   if (!known) { known = new Map(); advances.set(font, known); }
   const table = known;
+  // ASCII characters, nearly all of a wide table's, are kept in a flat table (unknown until measured): a lookup is an array read.
+  const ascii = new Float64Array(128).fill(Number.NaN);
+  const measure = (character: string) => {
+    ruler ??= document.createElement('canvas').getContext('2d');
+    if (!ruler) return 8;
+    ruler.font = font;
+    return ruler.measureText(character).width;
+  };
   return (character: string) => {
-    let width = table.get(character);
-    if (width === undefined) {
-      ruler ??= document.createElement('canvas').getContext('2d');
-      if (!ruler) return 8;
-      ruler.font = font;
-      width = ruler.measureText(character).width;
-      table.set(character, width);
+    const code = character.length === 1 ? character.charCodeAt(0) : 128;
+    if (code < 128) {
+      const width = ascii[code];
+      return width === width ? width : (ascii[code] = measure(character));
     }
+    let width = table.get(character);
+    if (width === undefined) { width = measure(character); table.set(character, width); }
     return width;
   };
 };
@@ -262,7 +269,8 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       if (col.numeric) {
         const proportional = widthOf;
         const digit = [...'0123456789'].reduce((widestSoFar, d) => (proportional(d) > proportional(widestSoFar) ? d : widestSoFar), '0');
-        widthOf = (character) => proportional(/[0-9]/.test(character) ? digit : character);
+        const digitWidth = proportional(digit);
+        widthOf = (character) => (character.length === 1 && character >= '0' && character <= '9' ? digitWidth : proportional(character));
         if (host) measure = (batch) => laidOutWidths(host, batch, `font-family:var(--syn-family-figure);font-size:${size}px;font-weight:500;font-feature-settings:var(--syn-figure-feature-settings);`);
       }
       const whole = widestWidth(texts, { widthOf, pairAdjust, measure });
