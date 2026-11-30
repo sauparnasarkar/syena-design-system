@@ -35,9 +35,11 @@ export function Checkbox({ checked, onChange, label, description, indeterminate 
         aria-describedby={description ? descriptionId : undefined}
         onChange={(event) => {
           const box = event.target;
+          // Activating a box clears the mixed state in the element. It is restored before the page is told, so a page that keeps its props still shows it and a page
+          // that updates at once (a synchronous commit) can set its new state over it.
+          box.indeterminate = indeterminate;
           // Activating a mixed box chooses everything it stands for, whatever `checked` says.
           onChange(indeterminate ? true : box.checked);
-          box.indeterminate = indeterminate;
         }}
       />
       <span className={styles.box} aria-hidden="true">

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import { coarseStyle, hoverStyle } from '../storyHover';
@@ -65,6 +66,28 @@ export const ActivatingAMixedBoxReportsTrueWhateverCheckedSays: Story = {
     reported.mockClear();
     await userEvent.click(within(canvasElement).getByRole('checkbox', { name: 'All funds' }));
     await expect(reported).toHaveBeenCalledWith(true);
+  },
+};
+
+function CommitsAtOnce() {
+  const [mixed, setMixed] = useState(true);
+  const [on, setOn] = useState(false);
+  return (
+    <div style={{ padding: 'var(--syn-space-5)' }}>
+      <Checkbox label="All funds" checked={on} indeterminate={mixed} onChange={(next) => flushSync(() => { setOn(next); setMixed(false); })} />
+    </div>
+  );
+}
+
+export const APageThatUpdatesAtOnceHasItsNewStateShown: Story = {
+  render: () => <CommitsAtOnce />,
+  play: async ({ canvasElement }) => {
+    const box = within(canvasElement).getByRole('checkbox', { name: 'All funds' }) as HTMLInputElement;
+    await userEvent.click(box);
+    // The page committed ticked and no longer mixed inside its handler: the element says the same as the check mark drawn beside it.
+    await expect(box.indeterminate).toBe(false);
+    await expect(box).toBeChecked();
+    await expect(box.parentElement?.querySelector('svg')).not.toBeNull();
   },
 };
 
