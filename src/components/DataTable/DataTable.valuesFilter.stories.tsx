@@ -249,3 +249,46 @@ export const NoFiltersWithoutFilterable: Story = {
 
 export const Night: Story = { globals: { theme: 'night' }, play: async ({ canvasElement }) => { await ready(canvasElement); await open(canvasElement); } };
 export const Ledger: Story = { globals: { theme: 'ledger' }, play: async ({ canvasElement }) => { await ready(canvasElement); await open(canvasElement); } };
+
+const lookalikes: Fund[] = [
+  { fund: 'A', vehicle: '(blank)', weight: 1 },
+  { fund: 'B', vehicle: '(blank)', weight: 2 },
+  { fund: 'C', vehicle: '', weight: 3 },
+  { fund: 'D', vehicle: '', weight: 4 },
+];
+export const AnEmptyCellAndTheWordBlankAreListedApart: Story = {
+  args: { rows: lookalikes },
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    const group = await open(canvasElement);
+    const names = within(group).getAllByRole('checkbox').map((box) => box.parentElement?.textContent);
+    await expect(new Set(names).size).toBe(2);
+    await expect(names).toEqual(['(blank) (2)', '(blank cells) (2)']);
+    // Each entry filters its own rows: ticking the empty cells shows C and D, not A and B.
+    await userEvent.click(tick(group, /^\(blank cells\)/));
+    await waitFor(() => expect(shownRows(canvasElement)).toBe(2));
+    await expect(canvasElement.textContent).toContain('C');
+    await expect(canvasElement.textContent).not.toContain('Fund A');
+  },
+};
+
+type Quoted = { label: string; 'say "hi"': string };
+const quotedRows: Quoted[] = [{ label: 'One', 'say "hi"': 'x' }, { label: 'Two', 'say "hi"': 'y' }];
+export const FocusReturnsToTheButtonOfAColumnWhoseKeyHasAQuote: Story = {
+  render: () => (
+    <DataTable<Quoted>
+      columns={[{ key: 'label', header: 'Label' }, { key: 'say "hi"', header: 'Greeting', valuesFilter: true }]}
+      rows={quotedRows}
+      caption="A column key with a quote in it"
+      filterable
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    await userEvent.click(filterButton(canvasElement, 'Greeting'));
+    await body(canvasElement).findByRole('group', { name: 'Greeting values' });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(body(canvasElement).queryByRole('group', { name: 'Greeting values' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(filterButton(canvasElement, 'Greeting')));
+  },
+};

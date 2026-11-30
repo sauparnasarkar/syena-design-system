@@ -35,8 +35,11 @@ export function ValuesFilter<Row extends object>({ model, onModelChange, api, ce
   const distinct = useMemo(() => {
     const counts = new Map<string, number>();
     api.forEachNode((node) => { if (node.data) { const text = cellText(node.data); counts.set(text, (counts.get(text) ?? 0) + 1); } });
+    // An empty cell is listed as "(blank)", unless a cell really says that: then the empty one is named so that no two entries read alike.
+    let blankName = BLANK;
+    while (counts.has(blankName)) blankName = `(${blankName.slice(1, -1)} cells)`;
     return [...counts.entries()]
-      .map(([value, rows]) => ({ value, rows, name: value === '' ? BLANK : value }))
+      .map(([value, rows]) => ({ value, rows, name: value === '' ? blankName : value }))
       .sort((a, b) => (a.value === '' ? 1 : b.value === '' ? -1 : collator.compare(a.name, b.name)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, cellText, rowsVersion]);

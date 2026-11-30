@@ -89,6 +89,7 @@ function FilterButton({ api, column, name, onOpen }: Pick<IHeaderParams, 'api' |
       className={[styles.filterButton, active ? styles.filtered : ''].join(' ')}
       aria-label={active ? `Filter ${name}, filtered` : `Filter ${name}`}
       aria-haspopup="dialog"
+      data-syn-filter-column={column.getColId()}
       onClick={(event) => { event.stopPropagation(); onOpen?.(column.getColId()); api.showColumnFilter(column); }}
     >
       <Icon name="filter" size="small" />
@@ -160,7 +161,8 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
   const [wrap, width] = useWidth<HTMLDivElement>();
   // Puts focus back on the button that opened the filter, now and once more after the grid has finished closing it (it moves focus to the header cell).
   const returnFocus = useCallback(() => {
-    const back = () => wrap.current?.querySelector<HTMLElement>(`.ag-header-cell[col-id="${filterOpener.current}"] button[aria-haspopup="dialog"]`)?.focus();
+    // Found by comparing the attribute and not by a selector built from the key: a column key can hold any character, and the grid writes it into its own attributes escaped.
+    const back = () => [...(wrap.current?.querySelectorAll<HTMLElement>('button[data-syn-filter-column]') ?? [])].find((button) => button.dataset.synFilterColumn === filterOpener.current)?.focus();
     back();
     requestAnimationFrame(back);
   }, [wrap]);
