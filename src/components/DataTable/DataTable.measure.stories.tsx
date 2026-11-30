@@ -151,3 +151,18 @@ export const FiguresNextToLettersAreMeasuredAsTheCellDrawsThem: StoryObj<typeof 
     nothingClipped(canvasElement);
   },
 };
+
+// A table inside a scaled panel: a column is sized in layout pixels, and an ancestor's transform must not shrink what is measured.
+export const FiguresInAScaledPanelAreMeasuredInLayoutPixels: StoryObj<typeof DataTable<Figure>> = {
+  render: () => (
+    <div style={{ padding: 'var(--syn-space-4)' }}>
+      <div style={{ width: '14rem', transform: 'scale(0.5)', transformOrigin: 'top left' }}>
+        <DataTable<Figure> columns={[{ key: 'name', header: 'Name' }, { key: 'amount', header: 'Amount', numeric: true }]} rows={figureRows} caption="Figures in a panel drawn at half size. Illustrative values." maxVisibleRows={40} />
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    nothingClipped(canvasElement);
+  },
+};

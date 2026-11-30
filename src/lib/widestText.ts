@@ -3,9 +3,10 @@
  * rows take a visible part of a second, and more under a throttled processor.
  *
  * Two kinds of string. A *plain* string is drawn character by character (Latin, Greek, Cyrillic, Chinese, Japanese and Korean text, digits, punctuation and
- * single symbols), so its width is its characters' widths summed, each character measured once in the column's face, less the kerning between pairs (which seldom
- * widens). The plain strings are taken widest-sum first and measured whole in batches; once the next string's sum is no more than the widest measured width (plus a
- * hair for rounding), no string left can be wider and the search stops. Any other string is *shaped*: letters that join (Arabic, Hebrew, Indic and South-East Asian
+ * single symbols), so its width is its characters' widths summed, each character measured once in the column's face, plus the kerning between neighbouring pairs
+ * (which narrows or widens), each distinct pair measured once. That estimate differs from the drawn width only by a hair. The plain strings are taken widest estimate
+ * first and measured whole in batches; once the next string's estimate is no more than the widest measured width (plus a hair for rounding), none left can be wider
+ * and the search stops. Any other string is *shaped*: letters that join (Arabic, Hebrew, Indic and South-East Asian
  * scripts), marks and accents that combine, emoji joined into one glyph. Its width is not the sum of its parts, so every shaped string is measured whole.
  */
 
@@ -21,16 +22,23 @@ export function isPlain(text: string): boolean {
   return PLAIN.test(text) && !COMBINING_SYMBOL.test(text);
 }
 
-/** A string's width as the sum of its characters' widths. */
-export function summedWidth(text: string, widthOf: (character: string) => number): number {
+/** A string's width as the sum of its characters' widths, plus the kerning of each neighbouring pair when it is given. */
+export function summedWidth(text: string, widthOf: (character: string) => number, pairAdjust?: (previous: string, next: string) => number): number {
   let width = 0;
-  for (const character of text) width += widthOf(character);
+  let previous = '';
+  for (const character of text) {
+    width += widthOf(character);
+    if (pairAdjust && previous) width += pairAdjust(previous, character);
+    previous = character;
+  }
   return width;
 }
 
 export interface WidestOptions {
   /** Each character's own width, for ranking the plain strings. */
   widthOf: (character: string) => number;
+  /** How much wider (or narrower, when negative) a pair of neighbouring characters is drawn than the two on their own: the face's kerning. */
+  pairAdjust?: (previous: string, next: string) => number;
   /** The true widths of some strings, in order, as drawn (one layout for a batch where the measure is the page's). */
   measure: (texts: string[]) => number[];
 }
@@ -42,12 +50,12 @@ const maximum = (widths: number[], from: number) => widths.reduce((most, width) 
  * measured so far: the search is exact up to a hair of rounding, and measures a handful of strings when sums and true widths agree (a tenth of a pixel of
  * kerning), more when they differ by a lot (a string of kerned pairs), and never spreads the strings into a call, so any number of them is safe.
  */
-export function widestWidth(texts: Iterable<string>, { widthOf, measure }: WidestOptions): number {
+export function widestWidth(texts: Iterable<string>, { widthOf, pairAdjust, measure }: WidestOptions): number {
   const plain: Array<{ text: string; sum: number }> = [];
   const shaped: string[] = [];
   for (const text of new Set(texts)) {
     if (text === '') continue;
-    if (isPlain(text)) plain.push({ text, sum: summedWidth(text, widthOf) });
+    if (isPlain(text)) plain.push({ text, sum: summedWidth(text, widthOf, pairAdjust) });
     else shaped.push(text);
   }
   let widest = 0;

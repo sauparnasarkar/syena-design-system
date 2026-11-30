@@ -46,6 +46,17 @@ describe('widestWidth', () => {
     expect(widestWidth([...kernedStrings, wide], { widthOf, measure })).toBeCloseTo(summedWidth(wide, widthOf) - 0.15);
   });
 
+  it('finds the widest string when positive kerning makes it draw wider than its characters sum to', () => {
+    // Twenty-five strings of a hundred Ms sum to 101.1 em and draw so; "-Q" repeated a hundred times sums to 100 em but each pair widens by 0.03 em, so it draws 103 em.
+    const adjust = (previous: string, next: string) => (previous === '-' && next === 'Q' ? 0.03 : 0);
+    const face = (character: string) => (character === 'M' ? 1 : 0.5);
+    const measure = (batch: string[]) => batch.map((text) => summedWidth(text, face, adjust));
+    const strings = [...Array.from({ length: 25 }, (_, i) => `${'M'.repeat(100)}${String(i).padStart(2, '0')}`), '-Q'.repeat(100)];
+    // Without the pair adjustment the search stops before the kerned string, as the sums alone cannot tell it is wider.
+    expect(widestWidth(strings, { widthOf: face, measure })).toBeLessThan(103);
+    expect(widestWidth(strings, { widthOf: face, pairAdjust: adjust, measure })).toBeCloseTo(103);
+  });
+
   it('measures every shaped string whole, so twenty-five of them cannot displace a wider word', () => {
     // A joined sequence is drawn narrow (a tenth of an em a character here), though its characters summed would be wide.
     const shaped = Array.from({ length: 25 }, (_, i) => `${family.repeat(6)}${String(i).padStart(2, '0')}`);

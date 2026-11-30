@@ -93,9 +93,33 @@ const laidOutWidths = (host: HTMLElement, texts: string[], css: string): number[
   }
   host.append(box);
   // A host with no layout (a test with no browser) measures nothing: fall back to the canvas ruler's own stand-in.
-  const widths = Array.from(box.children, (part, i) => Math.ceil(part.getBoundingClientRect().width) || texts[i].length * 8);
+  // The layout width, not the bounding box's: an ancestor's transform (a scaled panel) would scale the latter, and a column is sized in layout pixels. It is a whole number, rounded to the nearest, so one more.
+  const widths = Array.from(box.children, (part, i) => ((part as HTMLElement).offsetWidth + 1) || texts[i].length * 8);
   box.remove();
   return widths;
+};
+
+/** How much wider a pair of neighbouring characters is than the two on their own, measured once for each distinct pair: the kerning the canvas applies. */
+const pairAdjustIn = (font: string) => {
+  const advance = advanceIn(font);
+  const known = new Map<string, Map<string, number>>();
+  // Neither Chinese, Japanese nor Korean characters kern, and their pairs are too many to measure.
+  const wide = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+  return (previous: string, next: string) => {
+    let row = known.get(previous);
+    if (!row) { row = new Map(); known.set(previous, row); }
+    let adjust = row.get(next);
+    if (adjust === undefined) {
+      ruler ??= document.createElement('canvas').getContext('2d');
+      if (!ruler || wide.test(previous + next)) adjust = 0;
+      else {
+        ruler.font = font;
+        adjust = ruler.measureText(previous + next).width - advance(previous) - advance(next);
+      }
+      row.set(next, adjust);
+    }
+    return adjust;
+  };
 };
 
 /** Each character's own width in a face, measured once, unrounded: what a column's plain strings are ranked by (see `widestCandidates`). */
@@ -248,6 +272,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       // measured whole. Figures are drawn with tabular digits (every digit as wide as the widest), which the canvas does not apply: they are ranked with each digit as the
       // widest digit and measured by laying them out with the cells' own font settings.
       let widthOf = advanceIn(cellFont);
+      const pairAdjust = pairAdjustIn(cellFont);
       let measure = (batch: string[]) => batch.map((x) => textWidth(x, cellFont));
       if (col.numeric) {
         const proportional = widthOf;
@@ -255,10 +280,10 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
         widthOf = (character) => proportional(/[0-9]/.test(character) ? digit : character);
         if (host) measure = (batch) => laidOutWidths(host, batch, `font-family:var(--syn-family-figure);font-size:${size}px;font-weight:500;font-feature-settings:var(--syn-figure-feature-settings);`);
       }
-      const whole = widestWidth(texts, { widthOf, measure });
+      const whole = widestWidth(texts, { widthOf, pairAdjust, measure });
       // A column with a filter keeps the room its header had without one, so the button does not make the name wrap a line further.
       const reserve = filterable && col.filterable !== false ? filterButton : 0;
-      const word = Math.max(widestWidth(distinctWords(texts), { widthOf, measure }), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
+      const word = Math.max(widestWidth(distinctWords(texts), { widthOf, pairAdjust, measure }), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
             // Wide cells set the width: the button's room is added to theirs, so the header keeps the room it had without a filter.
       return { whole: slack(Math.max(whole + reserve, word)), word: slack(word) };
     });
