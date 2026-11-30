@@ -268,7 +268,8 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       const whole = widestWidth(texts, { widthOf, pairAdjust, measure });
       // A column with a filter keeps the room its header had without one, so the button does not make the name wrap a line further.
       const reserve = filterable && col.filterable !== false ? filterButton : 0;
-      const word = Math.max(widestWidth(distinctWords(texts), { widthOf, pairAdjust, measure }), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
+      // A column with no space in any cell has one word for each cell: the words are the cells, already measured.
+      const word = Math.max(texts.some((text) => /\s/.test(text)) ? widestWidth(distinctWords(texts), { widthOf, pairAdjust, measure }) : whole, longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
             // Wide cells set the width: the button's room is added to theirs, so the header keeps the room it had without a filter.
       return { whole: slack(Math.max(whole + reserve, word)), word: slack(word) };
     });

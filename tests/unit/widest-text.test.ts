@@ -98,6 +98,16 @@ describe('widestWidth', () => {
     expect(asked.length).toBeLessThanOrEqual(BATCH_SIZE * 2);
   });
 
+  it('looks up kerning only for strings with a letter, not for figures and their punctuation', () => {
+    const pairs: string[] = [];
+    const pairAdjust = (previous: string, next: string) => { pairs.push(previous + next); return 0; };
+    const many = Array.from({ length: EXACT_LIMIT + 5 }, (_, i) => `${1000 + i},${i}.5`);
+    widestWidth(many, { widthOf, pairAdjust, measure: kerned().measure });
+    expect(pairs).toEqual([]);
+    widestWidth(['Fund 1'], { widthOf, pairAdjust, measure: kerned().measure });
+    expect(pairs.length).toBeGreaterThan(0);
+  });
+
   it('measures only a handful of strings when the sums and the true widths agree', () => {
     const rows = Array.from({ length: 50_000 }, (_, i) => `Fund ${i}`);
     const { measure, asked } = kerned();

@@ -41,6 +41,8 @@ export function summedWidth(text: string, widthOf: (character: string) => number
   return width;
 }
 
+const HAS_LETTER = /\p{L}/u;
+
 export interface WidestOptions {
   /** Each character's own width, for ranking the plain strings. */
   widthOf: (character: string) => number;
@@ -62,7 +64,8 @@ export function widestWidth(texts: Iterable<string>, { widthOf, pairAdjust, meas
   const shaped: string[] = [];
   for (const text of new Set(texts)) {
     if (text === '') continue;
-    if (isPlain(text)) plain.push({ text, sum: summedWidth(text, widthOf, pairAdjust) });
+    // Kerning is looked up only where a letter is: the pairs of figures and their punctuation are too even to be worth a lookup on every cell of a wide table.
+    if (isPlain(text)) plain.push({ text, sum: summedWidth(text, widthOf, HAS_LETTER.test(text) ? pairAdjust : undefined) });
     else shaped.push(text);
   }
   let widest = 0;
