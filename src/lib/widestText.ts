@@ -86,8 +86,18 @@ const NO_KERNING = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Scri
  * character is not looked up or stored at all: there are very many of them and they do not kern.
  */
 export function pairAdjuster(advance: (character: string) => number, measurePair: (pair: string) => number): (previous: string, next: string) => number {
+  // Pairs of ASCII characters, which are nearly all of them in a wide table of figures, are kept in a flat table (unknown until measured): a lookup is an array read.
+  const ascii = new Float64Array(128 * 128).fill(Number.NaN);
   const known = new Map<string, Map<string, number>>();
   return (previous, next) => {
+    const a = previous.length === 1 ? previous.charCodeAt(0) : 128;
+    const b = next.length === 1 ? next.charCodeAt(0) : 128;
+    if (a < 128 && b < 128) {
+      const at = a * 128 + b;
+      const adjust = ascii[at];
+      if (adjust === adjust) return adjust;
+      return (ascii[at] = measurePair(previous + next) - advance(previous) - advance(next));
+    }
     if (NO_KERNING.test(previous) || NO_KERNING.test(next)) return 0;
     let row = known.get(previous);
     if (!row) { row = new Map(); known.set(previous, row); }
