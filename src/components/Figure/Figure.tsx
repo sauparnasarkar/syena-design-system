@@ -34,9 +34,21 @@ const toneClass: Record<Tone, string> = {
 
 const MINUS = '−';
 
+// A formatter is costly to build (about fifteen microseconds) and a table writes one for every cell: one for each locale and number of decimals is kept.
+const formatters = new Map<string, Intl.NumberFormat>();
+const formatterFor = (locale: string, decimals: number | undefined) => {
+  const key = `${locale}|${decimals ?? ''}`;
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    formatters.set(key, formatter);
+  }
+  return formatter;
+};
+
 export function formatFigure(value: number | string, { signed = false, decimals, locale = 'en-GB' }: { signed?: boolean; decimals?: number; locale?: string } = {}) {
   if (typeof value === 'string') return value.replace(/^-/, MINUS);
-  const body = new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(Math.abs(value));
+  const body = formatterFor(locale, decimals).format(Math.abs(value));
   if (value < 0) return `${MINUS}${body}`;
   return signed && value > 0 ? `+${body}` : body;
 }
