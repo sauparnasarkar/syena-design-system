@@ -50,10 +50,12 @@ const Pair = ({ width }: { width: string }) => (
 
 const rowHeight = (el: HTMLElement) => Math.max(...[...el.querySelectorAll<HTMLElement>('.ag-header-cell')].map((cell) => Math.round(cell.getBoundingClientRect().height)));
 const LINE = 18;
+/** A line, and the few pixels of clearance a filtered header keeps between its name and its unit. */
+const ALLOWED = LINE + 4;
 
 /**
  * The button costs room, so a packed table cannot always keep every header on the lines it had; what it must keep is the header row and each header's own text
- * no more than a line taller than without filters (the browser's own font fallbacks differ between machines by about that much).
+ * no more than a line (and the few pixels of clearance below the name) taller than without filters; the browser's own font fallbacks differ between machines by about that much.
  */
 const noTallerWithFilters = async (canvasElement: HTMLElement) => {
   const canvas = within(canvasElement);
@@ -62,12 +64,12 @@ const noTallerWithFilters = async (canvasElement: HTMLElement) => {
   await ready(plainTable());
   await ready(filteredTable());
   await waitFor(() => {
-    expect(rowHeight(filteredTable())).toBeLessThanOrEqual(rowHeight(plainTable()) + LINE);
+    expect(rowHeight(filteredTable())).toBeLessThanOrEqual(rowHeight(plainTable()) + ALLOWED);
     const plain = headerHeights(plainTable());
     const filtered = headerHeights(filteredTable());
     const shared = [...plain.keys()].filter((id) => filtered.has(id));
     expect(shared.length).toBeGreaterThan(1);
-    shared.forEach((id) => expect(filtered.get(id)!).toBeLessThanOrEqual(plain.get(id)! + LINE));
+    shared.forEach((id) => expect(filtered.get(id)!).toBeLessThanOrEqual(plain.get(id)! + ALLOWED));
   });
 };
 
@@ -129,5 +131,22 @@ export const TheFilterButtonIsAtLeastAMinimumTarget: Story = {
       await expect(box.width).toBeGreaterThanOrEqual(24);
       await expect(box.height).toBeGreaterThanOrEqual(24);
     }
+  },
+};
+
+export const TheButtonIsClearOfTheUnitBelowTheName: Story = {
+  render: () => <div style={{ padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}><DataTable<Row> columns={columns} rows={rows} caption="With filters" filterable /></div>,
+  play: async ({ canvasElement }) => {
+    await ready(canvasElement);
+    let seen = 0;
+    for (const cell of canvasElement.querySelectorAll<HTMLElement>('.ag-header-cell')) {
+      const button = cell.querySelector('button');
+      const unit = cell.querySelector<HTMLElement>('[class*="unit"]');
+      if (!button || !unit) continue;
+      seen += 1;
+      // The button's box ends where the unit's line begins, so a click on the unit is the header's (a sort), never the filter's.
+      await expect(button.getBoundingClientRect().bottom).toBeLessThanOrEqual(unit.getBoundingClientRect().top + 0.5);
+    }
+    await expect(seen).toBeGreaterThan(1);
   },
 };
