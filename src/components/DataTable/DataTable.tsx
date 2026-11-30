@@ -65,7 +65,7 @@ export interface DataTableFilterInfo {
   clear: () => void;
 }
 
-const tokenNames = ['space-2', 'space-4', 'space-8', 'icon-small', 'layout-control-height', 'family-ui', 'family-figure', 'type-text-sm-size', 'type-text-sm-line'] as const;
+const tokenNames = ['space-1', 'space-2', 'space-4', 'space-8', 'icon-small', 'layout-control-height', 'family-ui', 'family-figure', 'type-text-sm-size', 'type-text-sm-line'] as const;
 
 let ruler: CanvasRenderingContext2D | null = null;
 const textWidth = (text: string, font: string) => {
@@ -179,6 +179,8 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     if (!t || width === 0 || !fontsReady) return null;
     const pad = 2 * toPx(t['space-4']);
     const sortIcon = toPx(t['icon-small']) + toPx(t['space-2']);
+    // A filter button sits beside the name and the sort mark: its glyph, its padding on both sides and the gap before it.
+    const filterButton = toPx(t['icon-small']) + 2 * toPx(t['space-1']) + toPx(t['space-2']);
     const size = toPx(t['type-text-sm-size']);
     const ui = `${size}px ${t['family-ui']}`;
     const figure = `500 ${size}px ${t['family-figure']}`;
@@ -192,7 +194,9 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       const cellFont = col.numeric ? figure : ui;
       // Whole text: the widest cell. Never narrower than the longest word anywhere in the column, header included.
       const whole = Math.max(0, ...texts.map((x) => textWidth(x, cellFont)));
-      const word = Math.max(longestWord(texts, cellFont), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon);
+      // A column with a filter keeps the room its header had without one, so the button does not make the name wrap a line further.
+      const reserve = filterable && col.filterable !== false ? filterButton : 0;
+      const word = Math.max(longestWord(texts, cellFont), longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
       return { whole: slack(Math.max(whole, word)), word: slack(word) };
     });
     const isPinned = columns.map((col, i) => col.pinned ?? i === 0);
