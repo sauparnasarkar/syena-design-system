@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { coarseStyle, hoverStyle } from '../storyHover';
 import { Checkbox, type CheckboxProps } from './Checkbox';
 
@@ -40,10 +40,40 @@ export const TheLabelIsPartOfTheTarget: Story = {
   },
 };
 
-export const TheDescriptionIsReadWithTheBox: Story = {
+export const TheDescriptionIsReadWithTheBoxAndIsNotPartOfItsName: Story = {
   render: () => <Demo description="14 rows" />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('checkbox')).toHaveAccessibleDescription('14 rows');
+    const box = within(canvasElement).getByRole('checkbox', { name: 'Include Growth Fund' });
+    await expect(box).toHaveAccessibleDescription('14 rows');
+    await expect(box).toHaveAccessibleName('Include Growth Fund');
+  },
+};
+
+const reported = fn();
+export const ActivatingAMixedBoxReportsTrueWhateverCheckedSays: Story = {
+  // Ticked and mixed together is a state a page can hold; the box still chooses everything, as the contract says.
+  render: () => <div style={{ padding: 'var(--syn-space-5)' }}><Checkbox label="All funds" checked indeterminate onChange={reported} /></div>,
+  play: async ({ canvasElement }) => {
+    reported.mockClear();
+    await userEvent.click(within(canvasElement).getByRole('checkbox', { name: 'All funds' }));
+    await expect(reported).toHaveBeenCalledWith(true);
+  },
+};
+
+const kept = fn();
+function KeepsItsProps({ onChange }: { onChange: (checked: boolean) => void }) {
+  return <div style={{ padding: 'var(--syn-space-5)' }}><Checkbox label="All funds" checked={false} indeterminate onChange={onChange} /></div>;
+}
+
+export const AMixedBoxStaysMixedWhenThePageKeepsTheSameProps: Story = {
+  render: () => <KeepsItsProps onChange={kept} />,
+  play: async ({ canvasElement }) => {
+    const box = within(canvasElement).getByRole('checkbox', { name: 'All funds' }) as HTMLInputElement;
+    await expect(box.indeterminate).toBe(true);
+    await userEvent.click(box);
+    await expect(kept).toHaveBeenCalledWith(true);
+    // The page did not change anything, so the element still says mixed, as the dash drawn beside it does.
+    await expect(box.indeterminate).toBe(true);
   },
 };
 

@@ -19,28 +19,35 @@ export interface CheckboxProps {
 export function Checkbox({ checked, onChange, label, description, indeterminate = false, disabled = false }: CheckboxProps) {
   const descriptionId = useId();
   const input = useRef<HTMLInputElement>(null);
-  // Mixed is a property of the element, not an attribute: it is what assistive technology reads.
+  // Mixed is a property of the element, not an attribute: it is what assistive technology reads. Activating a box clears it in the element, so it is
+  // set again after every render, and again right after the page has been told (a page that keeps the same props does not render).
   useEffect(() => {
     if (input.current) input.current.indeterminate = indeterminate;
-  }, [indeterminate, checked]);
+  });
   return (
-    <label className={[styles.checkbox, disabled ? styles.disabled : ''].filter(Boolean).join(' ')}>
-      <input
-        ref={input}
-        type="checkbox"
-        className={styles.input}
-        checked={checked}
-        disabled={disabled}
-        aria-describedby={description ? descriptionId : undefined}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <span className={styles.box} aria-hidden="true">
-        {indeterminate ? <span className={styles.dash} /> : checked ? <Icon name="check" size="small" /> : null}
-      </span>
-      <span className={styles.text}>
+    <div className={[styles.checkbox, disabled ? styles.disabled : ''].filter(Boolean).join(' ')}>
+      <label className={styles.row}>
+        <input
+          ref={input}
+          type="checkbox"
+          className={styles.input}
+          checked={checked}
+          disabled={disabled}
+          aria-describedby={description ? descriptionId : undefined}
+          onChange={(event) => {
+            const box = event.target;
+            // Activating a mixed box chooses everything it stands for, whatever `checked` says.
+            onChange(indeterminate ? true : box.checked);
+            box.indeterminate = indeterminate;
+          }}
+        />
+        <span className={styles.box} aria-hidden="true">
+          {indeterminate ? <span className={styles.dash} /> : checked ? <Icon name="check" size="small" /> : null}
+        </span>
         <span className={styles.label}>{label}</span>
-        {description ? <span id={descriptionId} className={styles.description}>{description}</span> : null}
-      </span>
-    </label>
+      </label>
+      {/* Outside the label, so it is read as the box's description and not also as part of its name. */}
+      {description ? <span id={descriptionId} className={styles.description}>{description}</span> : null}
+    </div>
   );
 }
