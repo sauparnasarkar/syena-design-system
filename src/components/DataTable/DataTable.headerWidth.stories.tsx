@@ -50,8 +50,8 @@ const Pair = ({ width }: { width: string }) => (
 
 const rowHeight = (el: HTMLElement) => Math.max(...[...el.querySelectorAll<HTMLElement>('.ag-header-cell')].map((cell) => Math.round(cell.getBoundingClientRect().height)));
 const LINE = 18;
-/** A line, and the few pixels of clearance a filtered header keeps between its name and its unit. */
-const ALLOWED = LINE + 4;
+/** A line, and the few pixels a filtered header's lines are set taller by and the clearance it keeps between its name and its unit. */
+const ALLOWED = LINE + 10;
 
 /**
  * The button costs room, so a packed table cannot always keep every header on the lines it had; what it must keep is the header row and each header's own text
@@ -148,5 +148,29 @@ export const TheButtonIsClearOfTheUnitBelowTheName: Story = {
       await expect(button.getBoundingClientRect().bottom).toBeLessThanOrEqual(unit.getBoundingClientRect().top + 0.5);
     }
     await expect(seen).toBeGreaterThan(1);
+  },
+};
+
+export const TheButtonKeepsItsMinimumTargetAndItsClearanceAtASmallerRootSize: Story = {
+  render: () => <div style={{ padding: 'var(--syn-space-4)', width: 'min(100%, 62rem)' }}><DataTable<Row> columns={columns} rows={rows} caption="With filters" filterable /></div>,
+  play: async ({ canvasElement }) => {
+    const root = document.documentElement;
+    const before = root.style.fontSize;
+    // A reader who has set the browser's text smaller: every length in rem follows.
+    root.style.fontSize = '12px';
+    try {
+      await ready(canvasElement);
+      for (const cell of canvasElement.querySelectorAll<HTMLElement>('.ag-header-cell')) {
+        const button = cell.querySelector('button');
+        if (!button) continue;
+        const box = button.getBoundingClientRect();
+        await expect(box.width).toBeGreaterThanOrEqual(24);
+        await expect(box.height).toBeGreaterThanOrEqual(24);
+        const unit = cell.querySelector<HTMLElement>('[class*="unit"]');
+        if (unit) await expect(box.bottom).toBeLessThanOrEqual(unit.getBoundingClientRect().top + 0.5);
+      }
+    } finally {
+      root.style.fontSize = before;
+    }
   },
 };

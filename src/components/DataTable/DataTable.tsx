@@ -107,9 +107,9 @@ function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, co
   }, [column]);
   return (
     <div role="presentation" className={[styles.header, numeric ? styles.numeric : ''].join(' ')} onClick={(event) => progressSort(event.shiftKey)}>
-      <span className={[styles.headerText, filterable ? styles.withFilter : ''].filter(Boolean).join(' ')}>
+      <span className={styles.headerText}>
         {/* The filter button follows the name in its line of text, so it takes room only where the name's last line leaves some. */}
-        <span>
+        <span className={filterable ? styles.nameLine : undefined}>
           <span>{displayName}</span>
           {filterable ? <FilterButton api={api} column={column} name={displayName} onOpen={onOpenFilter} /> : null}
         </span>
