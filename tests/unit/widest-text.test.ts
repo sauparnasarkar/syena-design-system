@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BATCH_SIZE, distinctWords, EXACT_LIMIT, isPlain, pairAdjuster, summedWidth, widestWidth } from '../../src/lib/widestText';
+import { BATCH_SIZE, distinctWords, EXACT_LIMIT, type AsciiTables, isPlain, pairAdjuster, summedWidth, widestWidth } from '../../src/lib/widestText';
 
 // A face in which a few characters are wide and most are narrow, as a real one is (the numbers are in em).
 const widths: Record<string, number> = { W: 1.0, M: 0.9, i: 0.25, l: 0.25, '日': 1.0, '1': 0.55, A: 0.7, V: 0.7 };
@@ -109,7 +109,8 @@ describe('widestWidth', () => {
     expect(asked.length).toBeLessThanOrEqual(BATCH_SIZE * 2);
     asked.length = 0;
     widestWidth(strings, { widthOf, measure });
-    expect(asked.length).toBe(strings.length);
+    // Every string is measured (more than once: the search widens its list and starts again).
+    expect(new Set(asked).size).toBe(strings.length);
   });
 
   it('measures only a handful of strings when the sums and the true widths agree', () => {
@@ -132,6 +133,33 @@ describe('widestWidth', () => {
     const { measure, asked } = kerned();
     widestWidth(Array.from({ length: 5000 }, () => 'Mutual fund'), { widthOf, measure });
     expect(asked).toEqual(['Mutual fund']);
+  });
+});
+
+describe('widestWidth with flat ASCII tables', () => {
+  const adjust = (previous: string, next: string) => (previous === 'A' && next === 'V' ? -0.15 : previous === '-' && next === 'Q' ? 0.03 : 0);
+  const tables = (): AsciiTables => {
+    const widthsTable = new Float64Array(128);
+    for (let code = 32; code < 127; code += 1) widthsTable[code] = widthOf(String.fromCharCode(code));
+    const pairs = new Float64Array(128 * 128).fill(Number.NaN);
+    return { widths: widthsTable, pairs, fillPair: (previous, next) => (pairs[previous * 128 + next] = adjust(String.fromCharCode(previous), String.fromCharCode(next))) };
+  };
+  const strings = Array.from({ length: EXACT_LIMIT + 400 }, (_, i) => `${'AV'.repeat(i % 7)}${'M'.repeat(i % 5)}${'-Q'.repeat(i % 3)}${String(i).padStart(4, '0')}`);
+
+  it('finds the same widest string as the functions do', () => {
+    const measure = (batch: string[]) => batch.map((text) => summedWidth(text, widthOf, adjust));
+    const withFunctions = widestWidth(strings, { widthOf, pairAdjust: adjust, measure });
+    const withTables = widestWidth(strings, { widthOf, pairAdjust: adjust, ascii: tables(), measure });
+    expect(withTables).toBeCloseTo(withFunctions);
+  });
+
+  it('measures a pair once, however often it occurs', () => {
+    const t = tables();
+    let filled = 0;
+    const counted: AsciiTables = { ...t, fillPair: (previous, next) => { filled += 1; return t.fillPair(previous, next); } };
+    widestWidth(strings, { widthOf, pairAdjust: adjust, ascii: counted, measure: (batch) => batch.map((text) => summedWidth(text, widthOf, adjust)) });
+    expect(filled).toBeGreaterThan(0);
+    expect(filled).toBeLessThan(200);
   });
 });
 

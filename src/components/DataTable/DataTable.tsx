@@ -4,7 +4,7 @@ import { gridRowHeight, type GridDensity } from '../../grid/params';
 import { numericColumn, ThemedGrid } from '../../grid/ThemedGrid';
 import { ValuesFilter } from '../../grid/ValuesFilter';
 import { neutraliseCsvCell } from '../../lib/csv';
-import { distinctWords, pairAdjuster, widestWidth } from '../../lib/widestText';
+import { distinctWords, pairAdjuster, widestWidth, type AsciiTables } from '../../lib/widestText';
 import { formatFigure } from '../Figure/Figure';
 import { useWidth } from '../../hooks/useWidth';
 import { useResolvedTokens } from '../../theme/SynThemeProvider';
@@ -97,6 +97,34 @@ const laidOutWidths = (host: HTMLElement, texts: string[], css: string): number[
   const widths = Array.from(box.children, (part, i) => ((part as HTMLElement).offsetWidth + 1) || texts[i].length * 8);
   box.remove();
   return widths;
+};
+
+/**
+ * Flat tables of the widths of printable ASCII and of its kerning pairs in a face (see `AsciiTables`), shared by every column in the face. The widths are measured
+ * once; a pair is measured when it is first met.
+ */
+const asciiTables = new Map<string, AsciiTables>();
+const asciiTablesIn = (font: string): AsciiTables => {
+  let tables = asciiTables.get(font);
+  if (!tables) {
+    const advance = advanceIn(font);
+    const widths = new Float64Array(128);
+    for (let code = 32; code < 127; code += 1) widths[code] = advance(String.fromCharCode(code));
+    const pairs = new Float64Array(128 * 128).fill(Number.NaN);
+    const fillPair = (previous: number, next: number) => {
+      ruler ??= document.createElement('canvas').getContext('2d');
+      let adjust = 0;
+      if (ruler) {
+        ruler.font = font;
+        adjust = ruler.measureText(String.fromCharCode(previous, next)).width - widths[previous] - widths[next];
+      }
+      pairs[previous * 128 + next] = adjust;
+      return adjust;
+    };
+    tables = { widths, pairs, fillPair };
+    asciiTables.set(font, tables);
+  }
+  return tables;
 };
 
 /** The kerning the canvas applies to each pair of neighbouring characters in a face (see `pairAdjuster`). */
@@ -264,20 +292,24 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       // measured whole. Figures are drawn with tabular digits (every digit as wide as the widest), which the canvas does not apply: they are ranked with each digit as the
       // widest digit and measured by laying them out with the cells' own font settings.
       let widthOf = advanceIn(cellFont);
+      let ascii = asciiTablesIn(cellFont);
       const pairAdjust = pairAdjustIn(cellFont);
       let measure = (batch: string[]) => batch.map((x) => textWidth(x, cellFont));
       if (col.numeric) {
         const proportional = widthOf;
         const digit = [...'0123456789'].reduce((widestSoFar, d) => (proportional(d) > proportional(widestSoFar) ? d : widestSoFar), '0');
         const digitWidth = proportional(digit);
+        const widths = ascii.widths.slice();
+        for (let code = 48; code <= 57; code += 1) widths[code] = digitWidth;
+        ascii = { ...ascii, widths };
         widthOf = (character) => (character.length === 1 && character >= '0' && character <= '9' ? digitWidth : proportional(character));
         if (host) measure = (batch) => laidOutWidths(host, batch, `font-family:var(--syn-family-figure);font-size:${size}px;font-weight:500;font-feature-settings:var(--syn-figure-feature-settings);`);
       }
-      const whole = widestWidth(texts, { widthOf, pairAdjust, measure });
+      const whole = widestWidth(texts, { widthOf, pairAdjust, ascii, measure });
       // A column with a filter keeps the room its header had without one, so the button does not make the name wrap a line further.
       const reserve = filterable && col.filterable !== false ? filterButton : 0;
       // A column with no space in any cell has one word for each cell: the words are the cells, already measured.
-      const word = Math.max(texts.some((text) => /\s/.test(text)) ? widestWidth(distinctWords(texts), { widthOf, pairAdjust, measure }) : whole, longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
+      const word = Math.max(texts.some((text) => /\s/.test(text)) ? widestWidth(distinctWords(texts), { widthOf, pairAdjust, ascii, measure }) : whole, longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
             // Wide cells set the width: the button's room is added to theirs, so the header keeps the room it had without a filter.
       return { whole: slack(Math.max(whole + reserve, word)), word: slack(word) };
     });
