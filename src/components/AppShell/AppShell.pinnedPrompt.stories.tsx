@@ -179,7 +179,7 @@ export const BackToTopFollowsABarThatArrivesLater: Story = {
 export const ATallPromptWithTheOpenPanelOnAShortScreenScrollsInsteadOfBeingPinned: Story = {
   tags: ['desktop-only'],
   render: () => <Page compact={false} typed={Array.from({ length: 6 }, (_, i) => `line ${i + 1}`).join('\n')} />,
-  play: ({ canvasElement }) => withScreen({ width: 844, height: 300 }, async () => {
+  play: ({ canvasElement }) => withScreen({ width: 844, height: 260 }, async () => {
     window.scrollTo(0, 900);
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Methodology' }));
     await waitFor(() => expect(within(canvasElement).getByRole('heading', { name: 'Sources' })).toBeVisible());
@@ -191,6 +191,8 @@ export const ATallPromptWithTheOpenPanelOnAShortScreenScrollsInsteadOfBeingPinne
     field.scrollIntoView({ block: 'start' });
     await waitFor(() => expect(field.getBoundingClientRect().top).toBeGreaterThanOrEqual(0));
     await expect(field.getBoundingClientRect().height).toBeGreaterThan(100);
+    // The whole field is in view and clear of the strip: the open panel leaves it room.
+    await expect(field.getBoundingClientRect().bottom).toBeLessThanOrEqual(stripBodyOf(canvasElement).getBoundingClientRect().top + 0.5);
   }),
 };
 
@@ -198,7 +200,7 @@ export const ATallPromptWithTheOpenPanelOnAShortScreenScrollsInsteadOfBeingPinne
 export const ATallPromptAtTheEndOfAShortPageStaysClearOfTheOpenPanel: Story = {
   tags: ['desktop-only'],
   render: () => <Page compact={false} typed={Array.from({ length: 6 }, (_, i) => `line ${i + 1}`).join('\n')} />,
-  play: ({ canvasElement }) => withScreen({ width: 844, height: 300 }, async () => {
+  play: ({ canvasElement }) => withScreen({ width: 844, height: 260 }, async () => {
     window.scrollTo(0, 900);
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Methodology' }));
     await waitFor(() => expect(within(canvasElement).getByRole('heading', { name: 'Sources' })).toBeVisible());
@@ -220,7 +222,7 @@ export const ATallPromptAtTheEndOfAShortPageStaysClearOfTheOpenPanel: Story = {
 export const GrowingThePromptKeepsTheFocusedFieldInView: Story = {
   tags: ['desktop-only'],
   render: () => <Page compact={false} editable typed="" />,
-  play: ({ canvasElement }) => withScreen({ width: 844, height: 300 }, async () => {
+  play: ({ canvasElement }) => withScreen({ width: 844, height: 260 }, async () => {
     window.scrollTo(0, 900);
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Methodology' }));
     await waitFor(() => expect(within(canvasElement).getByRole('heading', { name: 'Sources' })).toBeVisible());

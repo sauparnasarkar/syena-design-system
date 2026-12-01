@@ -54,13 +54,16 @@ export function PromptBar({ value, onChange, onSubmit, onStop, variant = 'defaul
     return () => { watch.disconnect(); window.removeEventListener('resize', measure); };
   }, [pinned, lift]);
   const stuck = pinned && fits;
+  // Read when the bar stops being pinned, not each time the strip's height changes.
+  const liftNow = useRef(lift);
+  useEffect(() => { liftNow.current = lift; });
   // Switching from pinned to scrolling with the field focused would leave it wherever the page puts it, perhaps far below the view: bring it back into view, above the strip.
   useEffect(() => {
     const field = own.current;
     if (!pinned || fits || !field || document.activeElement !== field) return;
-    field.style.scrollMarginBottom = `${lift}px`;
+    field.style.scrollMarginBottom = `${liftNow.current}px`;
     field.scrollIntoView({ block: 'nearest' });
-  }, [pinned, fits, lift]);
+  }, [pinned, fits]);
 
   // Grow with the content up to the limit set in CSS (max-height), then scroll.
   useLayoutEffect(() => {

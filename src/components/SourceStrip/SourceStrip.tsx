@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useShortScreen } from '../../hooks/useShortScreen';
 import { useShell } from '../AppShell/ShellContext';
 import styles from './SourceStrip.module.css';
 
@@ -39,6 +40,7 @@ export function SourceStrip({ summary, compactSummary = 'Sources', sources, defi
   const compact = useIsMobile();
   const phone = useShell()?.compact === true;
   const panel = useId();
+  const short = useShortScreen();
   const set = (next: boolean) => { setOwn(next); onOpenChange?.(next); };
   const strip = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -89,7 +91,7 @@ export function SourceStrip({ summary, compactSummary = 'Sources', sources, defi
         <button type="button" className={styles.tab} aria-label="Show sources and methodology" onClick={() => { anchor.current = window.scrollY; setTucked(false); }}>{compactSummary}</button>
       ) : null}
       {tucked ? null : isOpen ? (
-        <div id={panel} className={[styles.panel, phone ? styles.phonePanel : ''].filter(Boolean).join(' ')}>
+        <div id={panel} className={[styles.panel, phone ? styles.phonePanel : '', short ? styles.shortPanel : ''].filter(Boolean).join(' ')}>
           <section className={styles.column}><h2 className={styles.heading}>Sources</h2>{sources}</section>
           <section className={styles.column}><h2 className={styles.heading}>Definitions</h2>{definitions}</section>
           <section className={styles.column}><h2 className={styles.heading}>Method notes</h2>{methodNotes}</section>
