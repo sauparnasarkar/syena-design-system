@@ -31,9 +31,12 @@ export function BackToTop({ targetId, avoidSelector }: BackToTopProps) {
     window.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     const resized = new ResizeObserver(update);
-    // A bar can move without changing size (a prompt bar rising as the strip beneath it grows), which shows as a change of its style.
-    const moved = new MutationObserver(update);
-    document.querySelectorAll('[data-syn-sticky="bottom"]').forEach((el) => { resized.observe(el); moved.observe(el, { attributes: true, attributeFilter: ['style'] }); });
+    // A bar can move without changing size (a prompt bar rising as the strip beneath it grows), which shows as a change of its style; and a bar can be added after this mounts. So the page is
+    // watched for both, and each bar present is observed for size.
+    const watchBars = () => document.querySelectorAll('[data-syn-sticky="bottom"]').forEach((el) => resized.observe(el));
+    const moved = new MutationObserver(() => { watchBars(); update(); });
+    watchBars();
+    moved.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
     return () => { window.removeEventListener('scroll', update); window.removeEventListener('resize', update); resized.disconnect(); moved.disconnect(); };
   }, [avoidSelector]);
 

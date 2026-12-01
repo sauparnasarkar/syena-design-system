@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { BackToTop } from '../BackToTop/BackToTop';
+import { useEffect, useState } from 'react';
 import { Footer } from '../Footer/Footer';
 import { PromptBar } from '../PromptBar/PromptBar';
 import { Rail } from '../Rail/Rail';
@@ -11,7 +12,13 @@ import { AppShell } from './AppShell';
 
 const prompt = <PromptBar pinned variant="plain" value="typed" onChange={() => {}} onSubmit={() => {}} ariaLabel="Ask a question" aboveContent={<button type="button">A suggestion</button>} />;
 
-function Page({ compact, withStrip = true, promptFirst, backToTop }: { compact?: boolean; withStrip?: boolean; promptFirst?: boolean; backToTop?: boolean }) {
+function Page({ compact, withStrip = true, promptFirst, backToTop, latePrompt }: { compact?: boolean; withStrip?: boolean; promptFirst?: boolean; backToTop?: boolean; latePrompt?: boolean }) {
+  const [shown, setShown] = useState(!latePrompt);
+  useEffect(() => {
+    if (!latePrompt) return undefined;
+    const timer = setTimeout(() => setShown(true), 50);
+    return () => clearTimeout(timer);
+  }, [latePrompt]);
   return (
     <AppShell
       compact={compact}
@@ -22,7 +29,7 @@ function Page({ compact, withStrip = true, promptFirst, backToTop }: { compact?:
     >
       {promptFirst ? prompt : null}
       <p style={{ minHeight: '300vh' }}>{'An answer longer than the view, so that the prompt bar is pinned to its bottom edge. '.repeat(120)}</p>
-      {promptFirst ? <div style={{ display: 'grid', gap: 'var(--syn-space-6)' }}>{Array.from({ length: 14 }, (_, i) => <button key={i} type="button">{`Control ${i + 1}`}</button>)}</div> : prompt}
+      {promptFirst ? <div style={{ display: 'grid', gap: 'var(--syn-space-6)' }}>{Array.from({ length: 14 }, (_, i) => <button key={i} type="button">{`Control ${i + 1}`}</button>)}</div> : shown ? prompt : null}
       {backToTop ? <BackToTop targetId="content" /> : null}
     </AppShell>
   );
@@ -148,6 +155,20 @@ export const AControlUnderTheStripIsRevealedWhileThePromptIsOutOfView: Story = {
     controls[controls.length - 1].focus();
     await new Promise((resolve) => setTimeout(resolve, 120));
     await expect(controls[controls.length - 1].getBoundingClientRect().bottom).toBeLessThanOrEqual(stripBodyOf(canvasElement).getBoundingClientRect().top + 0.5);
+    window.scrollTo(0, 0);
+  },
+};
+
+/** The prompt bar arrives after Back to top is already there: opening the panel still lifts the button clear of it. */
+export const BackToTopFollowsABarThatArrivesLater: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} backToTop latePrompt />,
+  play: async ({ canvasElement }) => {
+    window.scrollTo(0, 2000);
+    const button = await within(canvasElement).findByRole('button', { name: 'Back to top' });
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Methodology' }));
+    await waitFor(() => expect(within(canvasElement).getByRole('heading', { name: 'Sources' })).toBeVisible());
+    await waitFor(() => expect(button.getBoundingClientRect().bottom).toBeLessThanOrEqual(barOf(canvasElement).getBoundingClientRect().top + 0.5));
     window.scrollTo(0, 0);
   },
 };
