@@ -231,3 +231,28 @@ export const TheCloseControlStaysOnScreenWhateverTheHeight: Story = {
     }
   },
 };
+
+/** A grid or a chart changes styles all over the page while it is scrolled or hovered: that must not make Back to top measure the pinned bars. */
+export const BackToTopIgnoresStyleChangesElsewhereInThePage: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} backToTop />,
+  play: async ({ canvasElement }) => {
+    window.scrollTo(0, 2000);
+    await within(canvasElement).findByRole('button', { name: 'Back to top' });
+    const bar = barOf(canvasElement);
+    const measure = bar.getBoundingClientRect.bind(bar);
+    let calls = 0;
+    bar.getBoundingClientRect = () => { calls += 1; return measure(); };
+    const other = document.createElement('div');
+    canvasElement.appendChild(other);
+    for (let i = 0; i < 20; i += 1) {
+      other.style.transform = `translateX(${i}px)`;
+      other.appendChild(document.createElement('span'));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    other.remove();
+    bar.getBoundingClientRect = measure;
+    await expect(calls).toBe(0);
+    window.scrollTo(0, 0);
+  },
+};
