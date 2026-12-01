@@ -19,6 +19,17 @@
   box-shadow: var(--syn-elevation-2);
 }
 
+/* A pinned bar with no card of its own still has to hide the page behind it. */
+.pinned:not(.card) {
+  padding-block-start: var(--syn-space-2);
+  background: var(--syn-color-surface-base);
+}
+
+/* With no strip beneath it, the bar's background runs under the home bar and its content stays above. */
+.pinnedFree {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 .above {
   display: flex;
   flex-wrap: wrap;

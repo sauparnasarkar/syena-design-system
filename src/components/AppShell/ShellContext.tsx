@@ -7,6 +7,9 @@ export interface ShellState {
   controlsOpen: boolean;
   setNavigationOpen: (open: boolean) => void;
   setControlsOpen: (open: boolean) => void;
+  /** The height of the source strip as it stands over the bottom of the view, safe area included; 0 when there is none. A bar pinned to the bottom sits above it. */
+  stripHeight: number;
+  setStripHeight: (height: number) => void;
 }
 
 export const ShellContext = createContext<ShellState | null>(null);

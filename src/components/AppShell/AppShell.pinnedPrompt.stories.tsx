@@ -1,0 +1,106 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { Footer } from '../Footer/Footer';
+import { PromptBar } from '../PromptBar/PromptBar';
+import { Rail } from '../Rail/Rail';
+import { SourceStrip } from '../SourceStrip/SourceStrip';
+import { navFooter, navGroups, placeholderMark } from '../storyFixtures';
+import { TopBar } from '../TopBar/TopBar';
+import { AppShell } from './AppShell';
+
+function Page({ compact, withStrip = true }: { compact?: boolean; withStrip?: boolean }) {
+  return (
+    <AppShell
+      compact={compact}
+      rail={<Rail logo={placeholderMark} productName="Climate analysis" groups={navGroups} footerItems={navFooter} current="country" onItemClick={(_item, event) => event.preventDefault()} />}
+      topBar={<TopBar logo={placeholderMark} title="Ask" summary="Questions about the data" />}
+      strip={withStrip ? <SourceStrip summary="Sources: one, two · As of October 2026" compactSummary="Sources" methodNotes={<p>Method notes.</p>} detailsLabel="Methodology" /> : null}
+      footer={<Footer copyright="© 2026 Example organisation" links={[{ label: 'Privacy', href: '#privacy' }]} />}
+    >
+      <p style={{ minHeight: '300vh' }}>{'An answer longer than the view, so that the prompt bar is pinned to its bottom edge. '.repeat(120)}</p>
+      <PromptBar pinned variant="plain" value="typed" onChange={() => {}} onSubmit={() => {}} ariaLabel="Ask a question" aboveContent={<button type="button">A suggestion</button>} />
+    </AppShell>
+  );
+}
+
+const meta: Meta<typeof AppShell> = { title: 'Shell/AppShell/Pinned prompt bar', component: AppShell, parameters: { layout: 'fullscreen' } };
+export default meta;
+type Story = StoryObj<typeof AppShell>;
+
+const stripBodyOf = (canvasElement: HTMLElement) => within(canvasElement).getByRole('complementary', { name: 'Sources and methodology' }).firstElementChild as HTMLElement;
+const barOf = (canvasElement: HTMLElement) => within(canvasElement).getByRole('button', { name: 'Send question' }).closest('[data-syn-sticky="bottom"]') as HTMLElement;
+
+/** What is under a point: the element a click there would reach. */
+const topAt = (x: number, y: number) => document.elementFromPoint(x, y);
+
+const checkClear = async (canvasElement: HTMLElement) => {
+  const send = within(canvasElement).getByRole('button', { name: 'Send question' });
+  // The strip's height reaches the bar a moment after the strip changes, so the bar is given a moment to settle.
+  await waitFor(() => expect(barOf(canvasElement).getBoundingClientRect().bottom).toBeLessThanOrEqual(stripBodyOf(canvasElement).getBoundingClientRect().top + 0.5));
+  // A click anywhere on Send reaches Send, including its lowest edge.
+  const r = send.getBoundingClientRect();
+  for (const y of [r.top + 2, r.top + r.height / 2, r.bottom - 2]) await expect(send.contains(topAt(r.left + r.width / 2, y))).toBe(true);
+};
+
+export const AboveTheStripOnADesktop: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} />,
+  play: async ({ canvasElement }) => {
+    window.scrollTo(0, 900);
+    await waitFor(() => expect(Math.abs(stripBodyOf(canvasElement).getBoundingClientRect().bottom - window.innerHeight)).toBeLessThanOrEqual(1));
+    await checkClear(canvasElement);
+    // The bar hides the page behind it: it has a solid background.
+    await expect(getComputedStyle(barOf(canvasElement)).backgroundColor).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    // Its text field is fully clear too.
+    const field = within(canvasElement).getByRole('textbox', { name: 'Ask a question' });
+    const f = field.getBoundingClientRect();
+    await expect(f.bottom).toBeLessThanOrEqual(stripBodyOf(canvasElement).getBoundingClientRect().top + 0.5);
+    window.scrollTo(0, 0);
+  },
+};
+
+export const AboveTheTuckedTabOnAPhone: Story = {
+  render: () => <Page compact />,
+  play: async ({ canvasElement }) => {
+    window.scrollTo(0, 400);
+    await waitFor(() => expect(within(canvasElement).queryByRole('button', { name: 'Show sources and methodology' })).not.toBeNull());
+    await checkClear(canvasElement);
+    window.scrollTo(0, 0);
+  },
+};
+
+export const AboveTheStripWithItsPanelOpen: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} />,
+  play: async ({ canvasElement }) => {
+    window.scrollTo(0, 900);
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Methodology' }));
+    await waitFor(() => expect(within(canvasElement).getByRole('heading', { name: 'Sources' })).toBeVisible());
+    await checkClear(canvasElement);
+    window.scrollTo(0, 0);
+  },
+};
+
+export const RestsAboveTheStripAtTheEndOfThePage: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} />,
+  play: async ({ canvasElement }) => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await waitFor(() => expect(Math.abs(window.scrollY + window.innerHeight - document.documentElement.scrollHeight)).toBeLessThanOrEqual(1));
+    await checkClear(canvasElement);
+    window.scrollTo(0, 0);
+  },
+};
+
+/** With no strip, the bar still sits on the bottom edge, with a background of its own. */
+export const WithNoStripItSitsOnTheBottomEdge: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} withStrip={false} />,
+  play: async ({ canvasElement }) => {
+    window.scrollTo(0, 900);
+    const bar = barOf(canvasElement);
+    await waitFor(() => expect(Math.abs(bar.getBoundingClientRect().bottom - window.innerHeight)).toBeLessThanOrEqual(1));
+    await expect(getComputedStyle(bar).backgroundColor).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    window.scrollTo(0, 0);
+  },
+};
