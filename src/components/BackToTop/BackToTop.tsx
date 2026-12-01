@@ -31,8 +31,10 @@ export function BackToTop({ targetId, avoidSelector }: BackToTopProps) {
     window.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     const resized = new ResizeObserver(update);
-    document.querySelectorAll('[data-syn-sticky="bottom"]').forEach((el) => resized.observe(el));
-    return () => { window.removeEventListener('scroll', update); window.removeEventListener('resize', update); resized.disconnect(); };
+    // A bar can move without changing size (a prompt bar rising as the strip beneath it grows), which shows as a change of its style.
+    const moved = new MutationObserver(update);
+    document.querySelectorAll('[data-syn-sticky="bottom"]').forEach((el) => { resized.observe(el); moved.observe(el, { attributes: true, attributeFilter: ['style'] }); });
+    return () => { window.removeEventListener('scroll', update); window.removeEventListener('resize', update); resized.disconnect(); moved.disconnect(); };
   }, [avoidSelector]);
 
   if (!visible) return null;

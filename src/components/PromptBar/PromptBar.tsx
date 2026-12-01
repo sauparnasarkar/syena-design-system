@@ -55,7 +55,7 @@ export function PromptBar({ value, onChange, onSubmit, onStop, variant = 'defaul
   };
 
   return (
-    <div className={[styles.bar, variant === 'default' ? styles.card : '', pinned ? styles.pinned : '', pinned && lift === 0 ? styles.pinnedFree : ''].filter(Boolean).join(' ')} {...(pinned ? { 'data-syn-sticky': 'bottom', style: { bottom: lift } } : {})}>
+    <div className={[styles.bar, variant === 'default' ? styles.card : '', pinned ? styles.pinned : '', pinned && lift === 0 ? styles.pinnedFree : ''].filter(Boolean).join(' ')} {...(pinned ? { 'data-syn-sticky': 'bottom', style: { bottom: lift, marginBlockEnd: lift } } : {})}>
       {aboveContent ? <div className={styles.above}>{aboveContent}</div> : null}
       <div className={styles.row}>
         <textarea

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { BackToTop } from '../BackToTop/BackToTop';
 import { Footer } from '../Footer/Footer';
 import { PromptBar } from '../PromptBar/PromptBar';
 import { Rail } from '../Rail/Rail';
@@ -8,7 +9,9 @@ import { navFooter, navGroups, placeholderMark } from '../storyFixtures';
 import { TopBar } from '../TopBar/TopBar';
 import { AppShell } from './AppShell';
 
-function Page({ compact, withStrip = true }: { compact?: boolean; withStrip?: boolean }) {
+const prompt = <PromptBar pinned variant="plain" value="typed" onChange={() => {}} onSubmit={() => {}} ariaLabel="Ask a question" aboveContent={<button type="button">A suggestion</button>} />;
+
+function Page({ compact, withStrip = true, promptFirst, backToTop }: { compact?: boolean; withStrip?: boolean; promptFirst?: boolean; backToTop?: boolean }) {
   return (
     <AppShell
       compact={compact}
@@ -17,8 +20,10 @@ function Page({ compact, withStrip = true }: { compact?: boolean; withStrip?: bo
       strip={withStrip ? <SourceStrip summary="Sources: one, two · As of October 2026" compactSummary="Sources" methodNotes={<p>Method notes.</p>} detailsLabel="Methodology" /> : null}
       footer={<Footer copyright="© 2026 Example organisation" links={[{ label: 'Privacy', href: '#privacy' }]} />}
     >
+      {promptFirst ? prompt : null}
       <p style={{ minHeight: '300vh' }}>{'An answer longer than the view, so that the prompt bar is pinned to its bottom edge. '.repeat(120)}</p>
-      <PromptBar pinned variant="plain" value="typed" onChange={() => {}} onSubmit={() => {}} ariaLabel="Ask a question" aboveContent={<button type="button">A suggestion</button>} />
+      {promptFirst ? <div style={{ display: 'grid', gap: 'var(--syn-space-6)' }}>{Array.from({ length: 14 }, (_, i) => <button key={i} type="button">{`Control ${i + 1}`}</button>)}</div> : prompt}
+      {backToTop ? <BackToTop targetId="content" /> : null}
     </AppShell>
   );
 }
@@ -101,6 +106,48 @@ export const WithNoStripItSitsOnTheBottomEdge: Story = {
     const bar = barOf(canvasElement);
     await waitFor(() => expect(Math.abs(bar.getBoundingClientRect().bottom - window.innerHeight)).toBeLessThanOrEqual(1));
     await expect(getComputedStyle(bar).backgroundColor).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    window.scrollTo(0, 0);
+  },
+};
+
+/** The panel open at the end of the page, where the strip rests above the footer: the bar still clears it. */
+export const AboveTheOpenPanelAtTheEndOfThePage: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} />,
+  play: async ({ canvasElement }) => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Methodology' }));
+    await waitFor(() => expect(within(canvasElement).getByRole('heading', { name: 'Sources' })).toBeVisible());
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await checkClear(canvasElement);
+    window.scrollTo(0, 0);
+  },
+};
+
+/** Back to top keeps clear of the bar when the panel under it opens and moves it. */
+export const BackToTopFollowsTheBarWhenThePanelOpens: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} backToTop />,
+  play: async ({ canvasElement }) => {
+    window.scrollTo(0, 2000);
+    const button = await within(canvasElement).findByRole('button', { name: 'Back to top' });
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Methodology' }));
+    await waitFor(() => expect(within(canvasElement).getByRole('heading', { name: 'Sources' })).toBeVisible());
+    await waitFor(() => expect(button.getBoundingClientRect().bottom).toBeLessThanOrEqual(barOf(canvasElement).getBoundingClientRect().top + 0.5));
+    window.scrollTo(0, 0);
+  },
+};
+
+/** A prompt bar scrolled up out of the view (it comes first in the page) does not count as covering the bottom: a control under the strip is still brought clear of it. */
+export const AControlUnderTheStripIsRevealedWhileThePromptIsOutOfView: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} promptFirst />,
+  play: async ({ canvasElement }) => {
+    const controls = within(canvasElement).getAllByRole('button', { name: /^Control \d+$/ });
+    window.scrollTo(0, 600);
+    controls[controls.length - 1].focus();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    await expect(controls[controls.length - 1].getBoundingClientRect().bottom).toBeLessThanOrEqual(stripBodyOf(canvasElement).getBoundingClientRect().top + 0.5);
     window.scrollTo(0, 0);
   },
 };
