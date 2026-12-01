@@ -66,7 +66,7 @@ export interface DataTableFilterInfo {
   clear: () => void;
 }
 
-const tokenNames = ['space-1', 'space-2', 'space-4', 'space-8', 'icon-small', 'layout-control-height', 'family-ui', 'family-figure', 'type-text-sm-size', 'type-text-sm-line'] as const;
+const tokenNames = ['layout-border-hairline', 'space-1', 'space-2', 'space-4', 'space-8', 'icon-small', 'layout-control-height', 'family-ui', 'family-figure', 'type-text-sm-size', 'type-text-sm-line'] as const;
 
 let ruler: CanvasRenderingContext2D | null = null;
 const textWidth = (text: string, font: string) => {
@@ -251,6 +251,9 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     const ui = `${size}px ${t['family-ui']}`;
     const figure = `500 ${size}px ${t['family-figure']}`;
     const minPx = toPx(t['space-8']);
+    // A label that wraps is as tall as its lines, its padding and the two borders of its cell, so that one line of it fills a row exactly like the cells beside it: the
+    // row's height, less the borders, less the line, shared above and below (a fixed padding made every row of a compact table, or of any table, taller than the others).
+    const labelPadding = (gridRowHeight(t, toPx, density) - 2 * toPx(t['layout-border-hairline']) - toPx(t['type-text-sm-line'])) / 2;
     // A little slack, since the ruler and the grid round glyph advances differently.
     const slack = (n: number) => Math.ceil(n * 1.03) + pad + 2;
     const longestWord = (texts: string[], font: string) => Math.max(0, ...texts.flatMap((x) => x.split(/\s+/)).map((w) => textWidth(w, font)));
@@ -320,7 +323,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
         total += w;
         return {
           ...base, pinned: 'left' as const, width: w,
-          ...(w < info[i].whole ? { wrapText: true, autoHeight: true, cellRenderer: WrappedLabel, cellStyle: { lineHeight: 'var(--syn-type-text-sm-line)', paddingBlock: 'var(--syn-space-2)' } } : {}),
+          ...(w < info[i].whole ? { wrapText: true, autoHeight: true, cellRenderer: WrappedLabel, cellStyle: { lineHeight: 'var(--syn-type-text-sm-line)', paddingBlock: labelPadding } } : {}),
         };
       }
       const min = Math.max(minPx, info[i].word);
@@ -328,7 +331,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       return { ...base, flex: info[i].whole, minWidth: min };
     });
     return { defs, scrolls: total > width };
-  }, [columns, rows, t, width, fontsReady, filterable, rememberOpener, host]);
+  }, [columns, rows, t, width, fontsReady, filterable, rememberOpener, host, density]);
 
   // Row heights follow the wrapped labels, so they are measured again whenever the columns change width,
   // the rows change, or a face finishes loading; the grid then re-fits its height to the new rows.
