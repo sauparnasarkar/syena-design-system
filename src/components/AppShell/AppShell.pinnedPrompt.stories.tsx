@@ -321,3 +321,31 @@ export const BackToTopFollowsTheElementItAvoids: Story = {
     window.scrollTo(0, 0);
   },
 };
+
+const Padded = () => {
+  const [padding, setPadding] = useState(0);
+  return (
+    <div>
+      <button type="button" style={{ position: 'fixed', top: 0, insetInlineStart: 0, zIndex: 99 }} onClick={() => setPadding(48)}>Pad the notice</button>
+      <p style={{ minHeight: '300vh' }}>{'Content. '.repeat(400)}</p>
+      <div id="notice" style={{ boxSizing: 'content-box', height: 20, paddingBlock: padding, border: '0 solid' }}>A notice of one line</div>
+      <BackToTop targetId="top" avoidSelector="#notice" />
+    </div>
+  );
+};
+
+/** The avoided element's visible height includes its padding and border: a change to either, with its content unchanged, still moves the button. */
+export const BackToTopFollowsThePaddingOfTheElementItAvoids: Story = {
+  tags: ['desktop-only'],
+  render: () => <Padded />,
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement);
+    window.scrollTo(0, 2000);
+    const button = await c.findByRole('button', { name: 'Back to top' }, { timeout: 3000 });
+    const gap = () => window.innerHeight - button.getBoundingClientRect().bottom;
+    const before = gap();
+    await userEvent.click(c.getByRole('button', { name: 'Pad the notice' }));
+    await waitFor(() => expect(gap()).toBeGreaterThanOrEqual(before + 96 - 1));
+    window.scrollTo(0, 0);
+  },
+};

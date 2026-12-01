@@ -40,9 +40,9 @@ export function BackToTop({ targetId, avoidSelector }: BackToTopProps) {
     const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; update(); }); };
     const moved = new MutationObserver(later);
     const watch = () => {
-      document.querySelectorAll(bars).forEach((el) => { resized.observe(el); moved.observe(el, { attributes: true, attributeFilter: ['style'] }); });
+      document.querySelectorAll(bars).forEach((el) => { resized.observe(el, { box: 'border-box' }); moved.observe(el, { attributes: true, attributeFilter: ['style'] }); });
       const avoid = avoidSelector ? document.querySelector(avoidSelector) : null;
-      if (avoid) resized.observe(avoid);
+      if (avoid) resized.observe(avoid, { box: 'border-box' });
     };
     const marks = new MutationObserver((records) => {
       const relevant = records.some((r) => r.type === 'attributes' || [...r.addedNodes].some((n) => n instanceof Element && (n.matches(wanted) || n.querySelector(wanted) !== null)));
