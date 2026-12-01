@@ -11,10 +11,11 @@ import { navFooter, navGroups, placeholderMark } from '../storyFixtures';
 import { TopBar } from '../TopBar/TopBar';
 import { AppShell } from './AppShell';
 
-const promptOf = (value: string) => <PromptBar pinned variant="plain" value={value} onChange={() => {}} onSubmit={() => {}} ariaLabel="Ask a question" aboveContent={<button type="button">A suggestion</button>} />;
+const promptOf = (value: string, onChange: (v: string) => void = () => {}) => <PromptBar pinned variant="plain" value={value} onChange={onChange} onSubmit={() => {}} ariaLabel="Ask a question" aboveContent={<button type="button">A suggestion</button>} />;
 
-function Page({ compact, withStrip = true, promptFirst, backToTop, latePrompt, typed = 'typed' }: { compact?: boolean; withStrip?: boolean; promptFirst?: boolean; backToTop?: boolean; latePrompt?: boolean; typed?: string }) {
+function Page({ compact, withStrip = true, promptFirst, backToTop, latePrompt, typed = 'typed', editable }: { editable?: boolean; compact?: boolean; withStrip?: boolean; promptFirst?: boolean; backToTop?: boolean; latePrompt?: boolean; typed?: string }) {
   const [shown, setShown] = useState(!latePrompt);
+  const [text, setText] = useState(typed);
   useEffect(() => {
     if (!latePrompt) return undefined;
     const timer = setTimeout(() => setShown(true), 50);
@@ -28,9 +29,9 @@ function Page({ compact, withStrip = true, promptFirst, backToTop, latePrompt, t
       strip={withStrip ? <SourceStrip summary="Sources: one, two · As of October 2026" compactSummary="Sources" methodNotes={<p>Method notes.</p>} detailsLabel="Methodology" /> : null}
       footer={<Footer copyright="© 2026 Example organisation" links={[{ label: 'Privacy', href: '#privacy' }]} />}
     >
-      {promptFirst ? promptOf(typed) : null}
+      {promptFirst ? (editable ? promptOf(text, setText) : promptOf(typed)) : null}
       <p style={{ minHeight: '300vh' }}>{'An answer longer than the view, so that the prompt bar is pinned to its bottom edge. '.repeat(120)}</p>
-      {promptFirst ? <div style={{ display: 'grid', gap: 'var(--syn-space-6)' }}>{Array.from({ length: 14 }, (_, i) => <button key={i} type="button">{`Control ${i + 1}`}</button>)}</div> : shown ? promptOf(typed) : null}
+      {promptFirst ? <div style={{ display: 'grid', gap: 'var(--syn-space-6)' }}>{Array.from({ length: 14 }, (_, i) => <button key={i} type="button">{`Control ${i + 1}`}</button>)}</div> : shown ? (editable ? promptOf(text, setText) : promptOf(typed)) : null}
       {backToTop ? <BackToTop targetId="content" /> : null}
     </AppShell>
   );
@@ -190,5 +191,48 @@ export const ATallPromptWithTheOpenPanelOnAShortScreenScrollsInsteadOfBeingPinne
     field.scrollIntoView({ block: 'start' });
     await waitFor(() => expect(field.getBoundingClientRect().top).toBeGreaterThanOrEqual(0));
     await expect(field.getBoundingClientRect().height).toBeGreaterThan(100);
+  }),
+};
+
+/** At the end of the page the tall prompt that scrolls with the page is still clear of the strip: its field and Send can be clicked. */
+export const ATallPromptAtTheEndOfAShortPageStaysClearOfTheOpenPanel: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} typed={Array.from({ length: 6 }, (_, i) => `line ${i + 1}`).join('\n')} />,
+  play: ({ canvasElement }) => withScreen({ width: 844, height: 300 }, async () => {
+    window.scrollTo(0, 900);
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Methodology' }));
+    await waitFor(() => expect(within(canvasElement).getByRole('heading', { name: 'Sources' })).toBeVisible());
+    // The bar has taken the panel's height into account.
+    await waitFor(() => expect(parseFloat(getComputedStyle(within(canvasElement).getByRole('button', { name: 'Send question' }).closest('div[class*=bar]') as HTMLElement).marginBlockEnd)).toBeGreaterThanOrEqual(stripBodyOf(canvasElement).getBoundingClientRect().height - 1));
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await waitFor(() => expect(Math.abs(window.scrollY + window.innerHeight - document.documentElement.scrollHeight)).toBeLessThanOrEqual(1));
+    const send = within(canvasElement).getByRole('button', { name: 'Send question' });
+    const field = within(canvasElement).getByRole('textbox', { name: 'Ask a question' });
+    const strip = stripBodyOf(canvasElement).getBoundingClientRect();
+    await waitFor(() => expect(Math.max(field.getBoundingClientRect().bottom, send.getBoundingClientRect().bottom)).toBeLessThanOrEqual(strip.top + 0.5));
+    const r = send.getBoundingClientRect();
+    await expect(send.contains(topAt(r.left + r.width / 2, r.bottom - 2))).toBe(true);
+    window.scrollTo(0, 0);
+  }),
+};
+
+/** Typing until the prompt is too tall to stay pinned does not strand the focused field below the view. */
+export const GrowingThePromptKeepsTheFocusedFieldInView: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} editable typed="" />,
+  play: ({ canvasElement }) => withScreen({ width: 844, height: 300 }, async () => {
+    window.scrollTo(0, 900);
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Methodology' }));
+    await waitFor(() => expect(within(canvasElement).getByRole('heading', { name: 'Sources' })).toBeVisible());
+    const field = within(canvasElement).getByRole('textbox', { name: 'Ask a question' });
+    await userEvent.click(field);
+    await userEvent.type(field, 'one{Shift>}{Enter}{/Shift}two{Shift>}{Enter}{/Shift}three{Shift>}{Enter}{/Shift}four{Shift>}{Enter}{/Shift}five{Shift>}{Enter}{/Shift}six');
+    await expect(field).toHaveFocus();
+    await waitFor(() => {
+      const box = field.getBoundingClientRect();
+      expect(box.top).toBeGreaterThanOrEqual(-0.5);
+      expect(box.bottom).toBeLessThanOrEqual(window.innerHeight + 0.5);
+    });
+    window.scrollTo(0, 0);
   }),
 };

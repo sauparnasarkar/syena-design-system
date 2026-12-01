@@ -54,6 +54,13 @@ export function PromptBar({ value, onChange, onSubmit, onStop, variant = 'defaul
     return () => { watch.disconnect(); window.removeEventListener('resize', measure); };
   }, [pinned, lift]);
   const stuck = pinned && fits;
+  // Switching from pinned to scrolling with the field focused would leave it wherever the page puts it, perhaps far below the view: bring it back into view, above the strip.
+  useEffect(() => {
+    const field = own.current;
+    if (!pinned || fits || !field || document.activeElement !== field) return;
+    field.style.scrollMarginBottom = `${lift}px`;
+    field.scrollIntoView({ block: 'nearest' });
+  }, [pinned, fits, lift]);
 
   // Grow with the content up to the limit set in CSS (max-height), then scroll.
   useLayoutEffect(() => {
@@ -69,7 +76,7 @@ export function PromptBar({ value, onChange, onSubmit, onStop, variant = 'defaul
   };
 
   return (
-    <div ref={bar} className={[styles.bar, variant === 'default' ? styles.card : '', stuck ? styles.pinned : '', stuck && lift === 0 ? styles.pinnedFree : ''].filter(Boolean).join(' ')} {...(stuck ? { 'data-syn-sticky': 'bottom', style: { bottom: lift, marginBlockEnd: lift } } : {})}>
+    <div ref={bar} className={[styles.bar, variant === 'default' ? styles.card : '', stuck ? styles.pinned : '', stuck && lift === 0 ? styles.pinnedFree : ''].filter(Boolean).join(' ')} {...(pinned ? { style: { bottom: lift, marginBlockEnd: lift } } : {})} {...(stuck ? { 'data-syn-sticky': 'bottom' } : {})}>
       {aboveContent ? <div className={styles.above}>{aboveContent}</div> : null}
       <div className={styles.row}>
         <textarea
