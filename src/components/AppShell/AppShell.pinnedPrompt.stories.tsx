@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { BackToTop } from '../BackToTop/BackToTop';
 import { useEffect, useState } from 'react';
+import { withScreen } from '../storyScreen';
 import { Footer } from '../Footer/Footer';
 import { PromptBar } from '../PromptBar/PromptBar';
 import { Rail } from '../Rail/Rail';
@@ -10,9 +11,9 @@ import { navFooter, navGroups, placeholderMark } from '../storyFixtures';
 import { TopBar } from '../TopBar/TopBar';
 import { AppShell } from './AppShell';
 
-const prompt = <PromptBar pinned variant="plain" value="typed" onChange={() => {}} onSubmit={() => {}} ariaLabel="Ask a question" aboveContent={<button type="button">A suggestion</button>} />;
+const promptOf = (value: string) => <PromptBar pinned variant="plain" value={value} onChange={() => {}} onSubmit={() => {}} ariaLabel="Ask a question" aboveContent={<button type="button">A suggestion</button>} />;
 
-function Page({ compact, withStrip = true, promptFirst, backToTop, latePrompt }: { compact?: boolean; withStrip?: boolean; promptFirst?: boolean; backToTop?: boolean; latePrompt?: boolean }) {
+function Page({ compact, withStrip = true, promptFirst, backToTop, latePrompt, typed = 'typed' }: { compact?: boolean; withStrip?: boolean; promptFirst?: boolean; backToTop?: boolean; latePrompt?: boolean; typed?: string }) {
   const [shown, setShown] = useState(!latePrompt);
   useEffect(() => {
     if (!latePrompt) return undefined;
@@ -27,9 +28,9 @@ function Page({ compact, withStrip = true, promptFirst, backToTop, latePrompt }:
       strip={withStrip ? <SourceStrip summary="Sources: one, two · As of October 2026" compactSummary="Sources" methodNotes={<p>Method notes.</p>} detailsLabel="Methodology" /> : null}
       footer={<Footer copyright="© 2026 Example organisation" links={[{ label: 'Privacy', href: '#privacy' }]} />}
     >
-      {promptFirst ? prompt : null}
+      {promptFirst ? promptOf(typed) : null}
       <p style={{ minHeight: '300vh' }}>{'An answer longer than the view, so that the prompt bar is pinned to its bottom edge. '.repeat(120)}</p>
-      {promptFirst ? <div style={{ display: 'grid', gap: 'var(--syn-space-6)' }}>{Array.from({ length: 14 }, (_, i) => <button key={i} type="button">{`Control ${i + 1}`}</button>)}</div> : shown ? prompt : null}
+      {promptFirst ? <div style={{ display: 'grid', gap: 'var(--syn-space-6)' }}>{Array.from({ length: 14 }, (_, i) => <button key={i} type="button">{`Control ${i + 1}`}</button>)}</div> : shown ? promptOf(typed) : null}
       {backToTop ? <BackToTop targetId="content" /> : null}
     </AppShell>
   );
@@ -171,4 +172,23 @@ export const BackToTopFollowsABarThatArrivesLater: Story = {
     await waitFor(() => expect(button.getBoundingClientRect().bottom).toBeLessThanOrEqual(barOf(canvasElement).getBoundingClientRect().top + 0.5));
     window.scrollTo(0, 0);
   },
+};
+
+/** A phone turned sideways with the panel open and a prompt of six lines: pinned above the panel the bar would leave no room above it, so it scrolls with the page and its field can be reached. */
+export const ATallPromptWithTheOpenPanelOnAShortScreenScrollsInsteadOfBeingPinned: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} typed={Array.from({ length: 6 }, (_, i) => `line ${i + 1}`).join('\n')} />,
+  play: ({ canvasElement }) => withScreen({ width: 844, height: 300 }, async () => {
+    window.scrollTo(0, 900);
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Methodology' }));
+    await waitFor(() => expect(within(canvasElement).getByRole('heading', { name: 'Sources' })).toBeVisible());
+    const send = within(canvasElement).getByRole('button', { name: 'Send question' });
+    // Too tall to sit above the panel: the bar leaves the pinned bars and scrolls with the page.
+    await waitFor(() => expect(send.closest('[data-syn-sticky="bottom"]')).toBeNull());
+    // And its whole field can be brought into view above the strip.
+    const field = within(canvasElement).getByRole('textbox', { name: 'Ask a question' });
+    field.scrollIntoView({ block: 'start' });
+    await waitFor(() => expect(field.getBoundingClientRect().top).toBeGreaterThanOrEqual(0));
+    await expect(field.getBoundingClientRect().height).toBeGreaterThan(100);
+  }),
 };
