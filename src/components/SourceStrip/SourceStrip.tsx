@@ -70,7 +70,7 @@ export function SourceStrip({ summary, compactSummary = 'Sources', sources, defi
     const measure = () => publish(Math.ceil(el.getBoundingClientRect().height));
     measure();
     const watch = new ResizeObserver(measure);
-    watch.observe(el);
+    watch.observe(el, { box: 'border-box' });
     return () => { watch.disconnect(); publish(0); };
   }, [publish]);
   // Escape closes the panel while focus is inside the strip.

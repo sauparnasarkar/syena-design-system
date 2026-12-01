@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { BackToTop } from '../BackToTop/BackToTop';
 import { useEffect, useState } from 'react';
+import { cdp } from 'vitest/browser';
 import { withScreen } from '../storyScreen';
 import { Footer } from '../Footer/Footer';
 import { PromptBar } from '../PromptBar/PromptBar';
@@ -348,4 +349,19 @@ export const BackToTopFollowsThePaddingOfTheElementItAvoids: Story = {
     await waitFor(() => expect(gap()).toBeGreaterThanOrEqual(before + 96 - 1));
     window.scrollTo(0, 0);
   },
+};
+
+/** The strip's height includes the home-bar inset it pads by: when the inset grows with nothing else changing, the bar above it rises with it. */
+export const TheBarFollowsAChangeOfTheHomeBarInset: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} />,
+  play: ({ canvasElement }) => withScreen({ width: 844, height: 600, insets: { bottom: 0 } }, async () => {
+    window.scrollTo(0, 900);
+    await waitFor(() => expect(Math.abs(stripBodyOf(canvasElement).getBoundingClientRect().bottom - window.innerHeight)).toBeLessThanOrEqual(1));
+    const before = stripBodyOf(canvasElement).getBoundingClientRect().height;
+    await cdp().send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 34 } });
+    await waitFor(() => expect(stripBodyOf(canvasElement).getBoundingClientRect().height).toBeGreaterThanOrEqual(before + 33));
+    await checkClear(canvasElement);
+    window.scrollTo(0, 0);
+  }),
 };
