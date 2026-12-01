@@ -175,66 +175,59 @@ export const BackToTopFollowsABarThatArrivesLater: Story = {
   },
 };
 
-/** A phone turned sideways with the panel open and a prompt of six lines: pinned above the panel the bar would leave no room above it, so it scrolls with the page and its field can be reached. */
-export const ATallPromptWithTheOpenPanelOnAShortScreenScrollsInsteadOfBeingPinned: Story = {
-  tags: ['desktop-only'],
-  render: () => <Page compact={false} typed={Array.from({ length: 6 }, (_, i) => `line ${i + 1}`).join('\n')} />,
-  play: ({ canvasElement }) => withScreen({ width: 844, height: 260 }, async () => {
-    window.scrollTo(0, 900);
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Methodology' }));
-    await waitFor(() => expect(within(canvasElement).getByRole('heading', { name: 'Sources' })).toBeVisible());
-    const send = within(canvasElement).getByRole('button', { name: 'Send question' });
-    // Too tall to sit above the panel: the bar leaves the pinned bars and scrolls with the page.
-    await waitFor(() => expect(send.closest('[data-syn-sticky="bottom"]')).toBeNull());
-    // And its whole field can be brought into view above the strip.
-    const field = within(canvasElement).getByRole('textbox', { name: 'Ask a question' });
-    field.scrollIntoView({ block: 'start' });
-    await waitFor(() => expect(field.getBoundingClientRect().top).toBeGreaterThanOrEqual(0));
-    await expect(field.getBoundingClientRect().height).toBeGreaterThan(100);
-    // The whole field is in view and clear of the strip: the open panel leaves it room.
-    await expect(field.getBoundingClientRect().bottom).toBeLessThanOrEqual(stripBodyOf(canvasElement).getBoundingClientRect().top + 0.5);
-  }),
-};
-
-/** At the end of the page the tall prompt that scrolls with the page is still clear of the strip: its field and Send can be clicked. */
-export const ATallPromptAtTheEndOfAShortPageStaysClearOfTheOpenPanel: Story = {
-  tags: ['desktop-only'],
-  render: () => <Page compact={false} typed={Array.from({ length: 6 }, (_, i) => `line ${i + 1}`).join('\n')} />,
-  play: ({ canvasElement }) => withScreen({ width: 844, height: 260 }, async () => {
-    window.scrollTo(0, 900);
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Methodology' }));
-    await waitFor(() => expect(within(canvasElement).getByRole('heading', { name: 'Sources' })).toBeVisible());
-    // The bar has taken the panel's height into account.
-    await waitFor(() => expect(parseFloat(getComputedStyle(within(canvasElement).getByRole('button', { name: 'Send question' }).closest('div[class*=bar]') as HTMLElement).marginBlockEnd)).toBeGreaterThanOrEqual(stripBodyOf(canvasElement).getBoundingClientRect().height - 1));
-    window.scrollTo(0, document.documentElement.scrollHeight);
-    await waitFor(() => expect(Math.abs(window.scrollY + window.innerHeight - document.documentElement.scrollHeight)).toBeLessThanOrEqual(1));
-    const send = within(canvasElement).getByRole('button', { name: 'Send question' });
-    const field = within(canvasElement).getByRole('textbox', { name: 'Ask a question' });
-    const strip = stripBodyOf(canvasElement).getBoundingClientRect();
-    await waitFor(() => expect(Math.max(field.getBoundingClientRect().bottom, send.getBoundingClientRect().bottom)).toBeLessThanOrEqual(strip.top + 0.5));
-    const r = send.getBoundingClientRect();
-    await expect(send.contains(topAt(r.left + r.width / 2, r.bottom - 2))).toBe(true);
-    window.scrollTo(0, 0);
-  }),
-};
-
-/** Typing until the prompt is too tall to stay pinned does not strand the focused field below the view. */
-export const GrowingThePromptKeepsTheFocusedFieldInView: Story = {
+/**
+ * The limit, as a test. On a phone turned sideways with the on-screen keyboard up, little of the view is left (844 by 190 here, the 390-high screen less a keyboard). A six-line prompt with the source panel open cannot show
+ * in full there; what must hold is that it can still be used: typing works, the line being typed is in view, and the panel's close control is on screen and closes it.
+ */
+export const OnAShortScreenWithTheKeyboardUpTheFieldStaysUsable: Story = {
   tags: ['desktop-only'],
   render: () => <Page compact={false} editable typed="" />,
-  play: ({ canvasElement }) => withScreen({ width: 844, height: 260 }, async () => {
+  play: ({ canvasElement }) => withScreen({ width: 844, height: 190 }, async () => {
     window.scrollTo(0, 900);
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Methodology' }));
-    await waitFor(() => expect(within(canvasElement).getByRole('heading', { name: 'Sources' })).toBeVisible());
     const field = within(canvasElement).getByRole('textbox', { name: 'Ask a question' });
+    const strip = () => stripBodyOf(canvasElement).getBoundingClientRect();
+    // Typing: six lines, the field has focus throughout and its lowest edge (where the line being typed is) stays in view, clear of the strip.
     await userEvent.click(field);
-    await userEvent.type(field, 'one{Shift>}{Enter}{/Shift}two{Shift>}{Enter}{/Shift}three{Shift>}{Enter}{/Shift}four{Shift>}{Enter}{/Shift}five{Shift>}{Enter}{/Shift}six');
-    await expect(field).toHaveFocus();
-    await waitFor(() => {
-      const box = field.getBoundingClientRect();
-      expect(box.top).toBeGreaterThanOrEqual(-0.5);
-      expect(box.bottom).toBeLessThanOrEqual(window.innerHeight + 0.5);
-    });
+    for (const word of ['one', 'two', 'three', 'four', 'five', 'six']) {
+      await userEvent.type(field, word);
+      if (word !== 'six') await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+      await expect(field).toHaveFocus();
+      await waitFor(() => { const box = field.getBoundingClientRect(); expect(box.bottom).toBeLessThanOrEqual(strip().top + 0.5); expect(box.bottom).toBeGreaterThan(0); });
+    }
+    await expect(field).toHaveValue('one\ntwo\nthree\nfour\nfive\nsix');
+    // With the panel open the field may be covered, but the close control is on screen, and closing the panel brings the whole field back.
+    const toggle = within(canvasElement).getByRole('button', { name: 'Methodology' });
+    await userEvent.click(toggle);
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'));
+    const t = toggle.getBoundingClientRect();
+    await expect(t.top).toBeGreaterThanOrEqual(0);
+    await expect(t.bottom).toBeLessThanOrEqual(window.innerHeight + 0.5);
+    await userEvent.click(toggle);
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
+    await waitFor(() => { const box = field.getBoundingClientRect(); expect(box.top).toBeGreaterThanOrEqual(-0.5); expect(box.bottom).toBeLessThanOrEqual(strip().top + 0.5); });
     window.scrollTo(0, 0);
   }),
+};
+
+/** Whatever the height, the panel's close control stays on screen with the panel open, so a covered field is always one press from being clear. */
+export const TheCloseControlStaysOnScreenWhateverTheHeight: Story = {
+  tags: ['desktop-only'],
+  render: () => <Page compact={false} typed={Array.from({ length: 6 }, (_, i) => `line ${i + 1}`).join('\n')} />,
+  play: async ({ canvasElement }) => {
+    for (const height of [260, 190, 140]) {
+      await withScreen({ width: 844, height }, async () => {
+        window.scrollTo(0, 900);
+        const toggle = within(canvasElement).getByRole('button', { name: 'Methodology' });
+        if (toggle.getAttribute('aria-expanded') !== 'true') await userEvent.click(toggle);
+        await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'));
+        const t = toggle.getBoundingClientRect();
+        await expect(t.top).toBeGreaterThanOrEqual(0);
+        await expect(t.bottom).toBeLessThanOrEqual(window.innerHeight + 0.5);
+        await expect(document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2)).toBe(toggle);
+        await userEvent.click(toggle);
+        await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
+        window.scrollTo(0, 0);
+      });
+    }
+  },
 };

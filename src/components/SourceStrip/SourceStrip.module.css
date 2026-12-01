@@ -82,11 +82,6 @@ a.button {
   font: var(--syn-type-text-sm-weight) var(--syn-type-text-sm-size) / var(--syn-type-text-sm-line) var(--syn-type-text-sm-family);
 }
 
-/* On a short screen (a phone turned sideways) the panel takes less of the view, so a prompt bar above it keeps room for its field. */
-.shortPanel {
-  max-height: 30vh;
-}
-
 .column {
   display: flex;
   flex-direction: column;

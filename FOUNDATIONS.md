@@ -1740,6 +1740,14 @@ with named values; there are no colour-named variants.
   sits on the bottom edge and its background runs under the home bar. The shell's keyboard
   clearance counts how far each bottom-pinned bar reaches up from the edge, so bars stacked on one
   another count together.
+- **Limit on short screens.** The strip's open panel can take up to half the view. On a screen
+  under about 300 px tall (a phone turned sideways with the on-screen keyboard up), a pinned
+  prompt of several lines with the panel open does not fit above it: the upper part of the field
+  can be covered. This is accepted, with two guarantees. The panel's close control is always on
+  screen, and closing the panel brings the whole field back; and the line being typed stays in
+  view while the panel is closed. A pinned bar is never moved out of the pinned bars to avoid
+  the case, since a field that scrolls away from under a caret is worse than one that is
+  briefly covered.
 - **States.** Empty, filled, focused, loading (submit replaced by a stop control), disabled.
 - **Tokens.** `surface-raised`, `surface-base`, `border-emphasis`, `radius-card`, `elevation-2` when
   pinned, `text-md`.
