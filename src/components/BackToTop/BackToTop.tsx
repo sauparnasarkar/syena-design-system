@@ -31,21 +31,26 @@ export function BackToTop({ targetId, avoidSelector }: BackToTopProps) {
     window.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     const resized = new ResizeObserver(update);
-    // A bar can move without changing size (a prompt bar rising as the strip beneath it grows), which shows as a change of its own style; and a bar can be added after this mounts. So each bar present is
-    // watched for its size and its style, and the page is watched only for nodes added that are, or hold, such a bar (a grid or a chart changes the page's markup and styles constantly, and none of that is of
-    // interest). Changes are folded into one update per frame.
+    // What the button must keep clear of: each pinned bar, for its size and its own style (a prompt bar rising as the strip beneath it grows moves without changing size), and the element it was
+    // told to avoid, for its size. The page is watched only for the attribute that marks a pinned bar being set, changed or removed, and for nodes added that are, or hold, a bar or the avoided
+    // element (a grid or a chart changes the page's markup and styles constantly, and none of that is of interest). Changes are folded into one update per frame.
     const bars = '[data-syn-sticky="bottom"]';
+    const wanted = avoidSelector ? `${bars}, ${avoidSelector}` : bars;
     let frame = 0;
     const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; update(); }); };
     const moved = new MutationObserver(later);
-    const watchBars = () => document.querySelectorAll(bars).forEach((el) => { resized.observe(el); moved.observe(el, { attributes: true, attributeFilter: ['style'] }); });
-    const arrivals = new MutationObserver((records) => {
-      const added = records.some((r) => [...r.addedNodes].some((n) => n instanceof Element && (n.matches(bars) || n.querySelector(bars) !== null)));
-      if (added) { watchBars(); later(); }
+    const watch = () => {
+      document.querySelectorAll(bars).forEach((el) => { resized.observe(el); moved.observe(el, { attributes: true, attributeFilter: ['style'] }); });
+      const avoid = avoidSelector ? document.querySelector(avoidSelector) : null;
+      if (avoid) resized.observe(avoid);
+    };
+    const marks = new MutationObserver((records) => {
+      const relevant = records.some((r) => r.type === 'attributes' || [...r.addedNodes].some((n) => n instanceof Element && (n.matches(wanted) || n.querySelector(wanted) !== null)));
+      if (relevant) { watch(); later(); }
     });
-    watchBars();
-    arrivals.observe(document.body, { subtree: true, childList: true });
-    return () => { window.removeEventListener('scroll', update); window.removeEventListener('resize', update); resized.disconnect(); moved.disconnect(); arrivals.disconnect(); if (frame) cancelAnimationFrame(frame); };
+    watch();
+    marks.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-syn-sticky'] });
+    return () => { window.removeEventListener('scroll', update); window.removeEventListener('resize', update); resized.disconnect(); moved.disconnect(); marks.disconnect(); if (frame) cancelAnimationFrame(frame); };
   }, [avoidSelector]);
 
   if (!visible) return null;

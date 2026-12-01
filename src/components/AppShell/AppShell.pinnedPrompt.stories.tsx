@@ -256,3 +256,68 @@ export const BackToTopIgnoresStyleChangesElsewhereInThePage: Story = {
     window.scrollTo(0, 0);
   },
 };
+
+const Toggled = () => {
+  const [pinned, setPinned] = useState(false);
+  return (
+    <AppShell
+      compact={false}
+      rail={<Rail logo={placeholderMark} productName="Climate analysis" groups={navGroups} footerItems={navFooter} current="country" onItemClick={(_item, event) => event.preventDefault()} />}
+      topBar={<TopBar logo={placeholderMark} title="Ask" summary="Questions about the data" />}
+      strip={<SourceStrip summary="Sources: one, two" methodNotes={<p>Method notes.</p>} />}
+      footer={<Footer copyright="© 2026 Example organisation" links={[{ label: 'Privacy', href: '#privacy' }]} />}
+    >
+      <button type="button" style={{ position: 'fixed', top: 0, insetInlineStart: 0, zIndex: 99 }} onClick={() => setPinned(true)}>Pin the prompt bar</button>
+      <p style={{ minHeight: '300vh' }}>{'An answer longer than the view. '.repeat(200)}</p>
+      <PromptBar pinned={pinned} variant="plain" value="typed" onChange={() => {}} onSubmit={() => {}} ariaLabel="Ask a question" />
+      <BackToTop targetId="content" />
+    </AppShell>
+  );
+};
+
+/** A prompt bar that becomes pinned after Back to top is there gains its marker without a node being added: the button still rises clear of it. */
+export const BackToTopRisesWhenAnExistingBarBecomesPinned: Story = {
+  tags: ['desktop-only'],
+  render: () => <Toggled />,
+  play: async ({ canvasElement }) => {
+    window.scrollTo(0, 2000);
+    const button = await within(canvasElement).findByRole('button', { name: 'Back to top' }, { timeout: 3000 });
+    // Pinned with no scroll to prompt a measurement: the bar was in the page, far below; now it is stuck over the view.
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Pin the prompt bar' }));
+    await waitFor(() => expect(barOf(canvasElement).hasAttribute('data-syn-sticky')).toBe(true));
+    await waitFor(() => expect(button.getBoundingClientRect().bottom).toBeLessThanOrEqual(barOf(canvasElement).getBoundingClientRect().top + 0.5));
+    window.scrollTo(0, 0);
+  },
+};
+
+const Avoiding = () => {
+  const [height, setHeight] = useState(40);
+  const [added, setAdded] = useState(false);
+  return (
+    <div>
+      <button type="button" style={{ position: 'fixed', top: 0, insetInlineStart: 0, zIndex: 99 }} onClick={() => setHeight(120)}>Grow the notice</button>
+      <button type="button" style={{ position: 'fixed', top: 0, insetInlineStart: 140, zIndex: 99 }} onClick={() => setAdded(true)}>Add the notice</button>
+      <p style={{ minHeight: '300vh' }}>{'Content. '.repeat(400)}</p>
+      {added ? <div id="notice" style={{ height }}>A notice</div> : null}
+      <BackToTop targetId="top" avoidSelector="#notice" />
+    </div>
+  );
+};
+
+/** The element Back to top is told to avoid is not a pinned bar: when it is added, or changes height, the button follows without a scroll. */
+export const BackToTopFollowsTheElementItAvoids: Story = {
+  tags: ['desktop-only'],
+  render: () => <Avoiding />,
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement);
+    window.scrollTo(0, 2000);
+    const button = await c.findByRole('button', { name: 'Back to top' }, { timeout: 3000 });
+    const gap = () => window.innerHeight - button.getBoundingClientRect().bottom;
+    const before = gap();
+    await userEvent.click(c.getByRole('button', { name: 'Add the notice' }));
+    await waitFor(() => expect(gap()).toBeGreaterThanOrEqual(before + 40 - 1));
+    await userEvent.click(c.getByRole('button', { name: 'Grow the notice' }));
+    await waitFor(() => expect(gap()).toBeGreaterThanOrEqual(before + 120 - 1));
+    window.scrollTo(0, 0);
+  },
+};
