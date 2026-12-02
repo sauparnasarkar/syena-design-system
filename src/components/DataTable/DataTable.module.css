@@ -181,7 +181,7 @@
   outline-offset: calc(-1 * var(--syn-layout-focus-ring-width));
 }
 
-/* The grid's own edge is the size of a control's target, so a pointer or a finger can take it; the line it draws stays at the column's end. */
-.wrap :global(.ag-header-cell-resize) {
+/* The grid's own edge is the size of a control's target, so a pointer or a finger can take it; the line it draws stays at the column's end. (Selected by attribute: the grid's class is not one of ours to name.) */
+.wrap :global([class~="ag-header-cell-resize"]) {
   width: var(--syn-layout-target-min);
 }

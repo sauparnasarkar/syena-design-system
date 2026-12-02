@@ -318,3 +318,89 @@ export const ADoubleClickOnTheEdgeFitsTheLongestValue: Story = {
     await waitFor(() => expect(cut(longCell(table))).toBe(false));
   },
 };
+
+const tapAsATouchMakesIt = (el: HTMLElement) => {
+  // What a finger sends: pointer events of type touch, then the mouse events and the focus a tap causes, and then the click.
+  el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' }));
+  el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+  el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  el.focus();
+  el.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, pointerType: 'touch' }));
+};
+
+export const TheMouseEventsAndFocusATapCausesDoNotMakeItASecondTap: Story = {
+  args: { onRowSelected: fn() },
+  render: (args) => <Room label="Real tap"><DataTable<Row> columns={columns} rows={rows} caption="A tap as a finger makes it" onRowSelected={args.onRowSelected} /></Room>,
+  play: async ({ canvasElement, args }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Real tap' });
+    await ready(table);
+    tapAsATouchMakesIt(longCell(table));
+    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG));
+    await expect(args.onRowSelected).not.toHaveBeenCalled();
+    // A mouse hovering afterwards still shows it, as a mouse does.
+    longCell(table).dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+    await userEvent.unhover(longCell(table));
+  },
+};
+
+export const AColumnWidenedBeyondTheRoomMakesTheTableScrollAndSaysSo: Story = {
+  render: () => <section aria-label="Widen" style={{ width: '46rem', padding: 'var(--syn-space-4)' }}><DataTable<Row> columns={columns.filter((c) => c.key !== 'note')} rows={rows} caption="A table that fits until a column is widened" /></section>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Widen' });
+    await ready(table);
+    await expect(within(table.parentElement!).queryByText('Scroll sideways to see every column.')).toBeNull();
+    const edge = edgeOf(table, 'entity');
+    edge.focus();
+    await userEvent.keyboard('{Enter}');
+    // The column is as wide as its longest value, wider than the room: the table scrolls sideways, and the page says so.
+    await waitFor(() => expect(cut(longCell(table))).toBe(false));
+    await waitFor(() => expect(within(table.parentElement!).getByText('Scroll sideways to see every column.')).toBeInTheDocument());
+    const viewport = table.querySelector<HTMLElement>('.ag-body-horizontal-scroll-viewport')!;
+    await expect(getComputedStyle(viewport).overflowX).not.toBe('hidden');
+    await expect(viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth);
+  },
+};
+
+const MultiWord: Row[] = [
+  { name: 'Alpha', entity: 'Several short words that fit', note: 'a', amount: 1 },
+  { name: 'Beta', entity: 'Another few short words', note: 'b', amount: 2 },
+];
+export const AWrappingColumnThatFitsWrapsWhenItIsNarrowedAfterwards: Story = {
+  render: () => <Wide label="Narrow"><DataTable<Row> columns={columns} rows={MultiWord} caption="A wrapping column, narrowed by the reader" overflow="wrap" /></Wide>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Narrow' });
+    await ready(table);
+    const first = () => cellsOf(table, 'entity').find((c) => c.textContent === 'Several short words that fit')!;
+    const before = rowHeight(first());
+    const handle = table.querySelector<HTMLElement>('.ag-header-cell[col-id="entity"] .ag-header-cell-resize')!;
+    const start = widthOf(table, 'entity');
+    await touchDrag(handle, -(start - 110));
+    await waitFor(() => expect(widthOf(table, 'entity')).toBeLessThan(start - 100));
+    // Narrowed, the values wrap and the rows grow; none is cut.
+    await waitFor(() => expect(rowHeight(first())).toBeGreaterThan(before));
+    await expect(cut(first())).toBe(false);
+  },
+};
+
+export const ThePeekStaysInViewForACellNearTheBottomOfTheScreen: Story = {
+  render: () => (
+    <div style={{ paddingBlockStart: 'calc(100vh - 150px)' }}>
+      <Room label="Low"><DataTable<Row> columns={columns} rows={rows.slice(0, 2)} caption="A table at the bottom of the view" /></Room>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Low' });
+    await ready(table);
+    window.scrollTo(0, 0);
+    const cell = longCell(table);
+    await userEvent.hover(cell);
+    await waitFor(() => expect(peekOf(table)).not.toBeNull());
+    const peek = peekOf(table)!.getBoundingClientRect();
+    const box = cell.getBoundingClientRect();
+    await expect(peek.bottom).toBeLessThanOrEqual(window.innerHeight);
+    await expect(peek.top).toBeGreaterThanOrEqual(0);
+    // Over the cell, since there is no room under it.
+    await expect(peek.bottom).toBeLessThanOrEqual(box.top + 1);
+  },
+};

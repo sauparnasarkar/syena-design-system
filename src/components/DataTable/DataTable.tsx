@@ -293,7 +293,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     return () => { live = false; };
   }, [faceKey]);
 
-  const columnDefs = useMemo<{ defs: ColDef<Row>[]; scrolls: boolean } | null>(() => {
+  const columnDefs = useMemo<{ defs: ColDef<Row>[]; scrolls: boolean; widenable: boolean } | null>(() => {
     if (!t || width === 0 || !fontsReady) return null;
     const pad = 2 * toPx(t['space-4']);
     const sortIcon = toPx(t['icon-small']) + toPx(t['space-2']);
@@ -393,8 +393,8 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
         const w = Math.max(Math.max(minPx, info[i].floor), Math.min(info[i].whole, room));
         total += w;
         // The label wraps where the room cannot hold it, and where it is wider than its limit when the column says it wraps.
-        const byLimit = wrapsOver(col) && w < info[i].natural;
-        const wraps = w < info[i].whole || byLimit;
+        const byLimit = wrapsOver(col);
+        const wraps = w < info[i].whole || wrapsOver(col);
         return {
           ...base, pinned: 'left' as const, width: w,
           ...(wraps ? { wrapText: true, autoHeight: true, cellRenderer: byLimit ? WrappedText : WrappedLabel, cellStyle: { lineHeight: 'var(--syn-type-text-sm-line)', paddingBlock: labelPadding } } : {}),
@@ -403,21 +403,28 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       const min = Math.max(minPx, info[i].floor);
       total += info[i].whole;
       // A text column that wraps, and has a value wider than its starting width, is as tall as its tallest value; every other column stays one line (a value wider than the column ends with an ellipsis).
-      const wraps = !col.numeric && wrapsOver(col) && info[i].natural > info[i].whole;
+      // A column that wraps does so whatever its width is now: a reader who narrows it gets taller rows, not cut values.
+      const wraps = !col.numeric && wrapsOver(col);
       return {
         ...base, flex: info[i].whole, minWidth: min,
         ...(wraps ? { wrapText: true, autoHeight: true, cellRenderer: WrappedText, cellStyle: { lineHeight: 'var(--syn-type-text-sm-line)', paddingBlock: labelPadding } } : {}),
       };
     });
-    return { defs, scrolls: total > width };
+    return { defs, scrolls: total > width, widenable: info.some((x) => x.natural > x.whole) };
   }, [columns, rows, t, width, fontsReady, filterable, rememberOpener, host, density, overflow]);
 
   // Row heights follow the wrapped labels, so they are measured again whenever the columns change width,
   // the rows change, or a face finishes loading; the grid then re-fits its height to the new rows.
   const [api, setApi] = useState<GridApi<Row> | null>(null);
+  // Whether the columns, as the reader has since widened them, need more than the room: the table then says so and scrolls, as one that began too wide does.
+  const [widened, setWidened] = useState(false);
   useEffect(() => {
     if (!api || api.isDestroyed()) return undefined;
-    const settle = () => { if (!api.isDestroyed()) api.resetRowHeights(); };
+    const measureScroll = () => {
+      const viewport = gridArea.current?.querySelector<HTMLElement>('.ag-body-horizontal-scroll-viewport');
+      if (viewport) setWidened(viewport.scrollWidth > viewport.clientWidth + 1);
+    };
+    const settle = () => { if (!api.isDestroyed()) { api.resetRowHeights(); measureScroll(); } };
     let second = 0;
     const first = requestAnimationFrame(() => { settle(); second = requestAnimationFrame(settle); });
     api.addEventListener('columnResized', settle);
@@ -485,7 +492,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
 
   // A value that is cut off is shown whole, for a sighted reader, on hover and on keyboard focus, and on a tap on a touch screen (the first tap shows it and does not open the row; a second tap on the
   // same cell goes on to the row as usual). It is drawn for the eye only: the cell keeps its whole text for a screen reader, since the cut is CSS, so nothing is added to be read twice.
-  const [peek, setPeek] = useState<{ text: string; cell: HTMLElement; left: number; top: number } | null>(null);
+  const [peek, setPeek] = useState<{ text: string; cell: HTMLElement; left: number; top?: number; bottom?: number } | null>(null);
   const gridArea = useRef<HTMLDivElement>(null);
   const peeking = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -495,14 +502,20 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       const cell = target instanceof Element ? target.closest<HTMLElement>('.ag-cell') : null;
       return cell && cell.scrollWidth > cell.clientWidth + 1 ? cell : null;
     };
+    // Under the cell, or over it where there is little room below; and in from the edge where the cell is near the end of the view.
     const show = (cell: HTMLElement) => {
       const box = cell.getBoundingClientRect();
       peeking.current = cell;
-      setPeek({ text: cell.textContent ?? '', cell, left: Math.max(0, box.left), top: box.bottom });
+      const roomBelow = window.innerHeight - box.bottom;
+      const left = Math.max(0, Math.min(box.left, window.innerWidth - Math.min(window.innerWidth, 320)));
+      setPeek({ text: cell.textContent ?? '', cell, left, ...(roomBelow < 120 && box.top > roomBelow ? { bottom: window.innerHeight - box.top } : { top: box.bottom }) });
     };
     const hide = () => { peeking.current = null; setPeek(null); };
-    const onOver = (event: MouseEvent) => { const cell = cutCell(event.target); if (cell) show(cell); else hide(); };
-    const onFocus = (event: FocusEvent) => { const cell = cutCell(event.target); if (cell) show(cell); else hide(); };
+    // A touch is followed by mouse events and a focus that its tap causes, which are not the reader hovering or tabbing: they must not show the peek before the tap's own click is heard.
+    let lastPointer = 'mouse';
+    const onPointer = (event: PointerEvent) => { lastPointer = event.pointerType; };
+    const onOver = (event: MouseEvent) => { if (lastPointer === 'touch') return; const cell = cutCell(event.target); if (cell) show(cell); else hide(); };
+    const onFocus = (event: FocusEvent) => { if (lastPointer === 'touch') return; const cell = cutCell(event.target); if (cell) show(cell); else hide(); };
     // A tap: the peek is shown on the first tap on a cut cell and that tap goes no further; the next tap on the same cell is the reader's tap on the row.
     const onTap = (event: MouseEvent) => {
       if ((event as PointerEvent).pointerType !== 'touch') return;
@@ -515,6 +528,10 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       show(cell);
     };
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') hide(); };
+    area.addEventListener('pointerover', onPointer, true);
+    area.addEventListener('pointerdown', onPointer, true);
+    const onKeyUsed = () => { lastPointer = 'keyboard'; };
+    area.addEventListener('keydown', onKeyUsed, true);
     area.addEventListener('mouseover', onOver);
     area.addEventListener('mouseleave', hide);
     area.addEventListener('focusin', onFocus);
@@ -523,6 +540,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     area.addEventListener('keydown', onKey);
     area.addEventListener('scroll', hide, true);
     return () => {
+      area.removeEventListener('pointerover', onPointer, true); area.removeEventListener('pointerdown', onPointer, true); area.removeEventListener('keydown', onKeyUsed, true);
       area.removeEventListener('mouseover', onOver); area.removeEventListener('mouseleave', hide); area.removeEventListener('focusin', onFocus);
       area.removeEventListener('focusout', hide); area.removeEventListener('click', onTap, true); area.removeEventListener('keydown', onKey); area.removeEventListener('scroll', hide, true);
     };
@@ -538,13 +556,13 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
         <p id={captionId} className={styles.caption}>{caption}</p>
         {exportFileName ? <Button size="small" icon="download" aria-label={`Download CSV: ${caption}`} disabled={!api} onClick={exportCsv}>Download CSV</Button> : null}
       </div>
-      {columnDefs?.scrolls ? <p className={styles.caption}>Scroll sideways to see every column.</p> : null}
+      {columnDefs?.scrolls || widened ? <p className={styles.caption}>Scroll sideways to see every column.</p> : null}
       {columnDefs ? (
         <div ref={gridArea} className={styles.gridArea}>
-        <ThemedGrid<Row> rowData={rows} columnDefs={columnDefs.defs} suppressHorizontalScroll={!columnDefs.scrolls} ariaLabelledBy={captionId} ariaLabel={caption} fitRows={fits && rows.length > 0} height={rows.length === 0 ? rowHeight * 5 : rowHeight * (maxVisibleRows + 1)} loading={loading} density={density} onReady={setApi} noRowsOverlayComponent={empty} popupParent={popupHost} onRowSelected={onRowSelected} />
+        <ThemedGrid<Row> rowData={rows} columnDefs={columnDefs.defs} suppressHorizontalScroll={!columnDefs.scrolls && !columnDefs.widenable} ariaLabelledBy={captionId} ariaLabel={caption} fitRows={fits && rows.length > 0} height={rows.length === 0 ? rowHeight * 5 : rowHeight * (maxVisibleRows + 1)} loading={loading} density={density} onReady={setApi} noRowsOverlayComponent={empty} popupParent={popupHost} onRowSelected={onRowSelected} />
         </div>
       ) : null}
-      {peek ? <div aria-hidden="true" className={styles.peek} style={{ insetInlineStart: peek.left, top: peek.top, maxWidth: `calc(100vw - ${peek.left}px - var(--syn-space-2))` }}>{peek.text}</div> : null}
+      {peek ? <div aria-hidden="true" className={styles.peek} style={{ insetInlineStart: peek.left, top: peek.top, bottom: peek.bottom, maxWidth: `calc(100vw - ${peek.left}px - var(--syn-space-2))` }}>{peek.text}</div> : null}
       {/* Escape in an open filter closes the filter and goes no further: it must not also close a dialog the table is in. */}
       {filterable ? <div ref={setPopupHost} role="presentation" className={styles.popupHost} /> : null}
       {rows.length === 0 && emptyAction ? <div className={styles.action}><Button size="small" onClick={emptyAction.onClick}>{emptyAction.label}</Button></div> : null}
