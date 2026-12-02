@@ -50,4 +50,41 @@ export const ExternalInUnpositionedScrollBox: Story = {
   },
 };
 
+/** The same, inside a transformed ancestor, which is the containing block of a fixed box and so used to let the text out of the scroll box. */
+export const ExternalInTransformedScrollBox: Story = {
+  args: { href: 'https://example.org/data', target: '_blank', children: 'Open the dataset' },
+  decorators: [
+    (Story) => (
+      <div style={{ transform: 'translateZ(0)' }}>
+        <div style={{ width: 160, overflowX: 'auto', border: '1px solid currentColor' }}>
+          <div style={{ paddingInlineStart: 'calc(100vw + 200px)' }}><Story /></div>
+        </div>
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const root = canvasElement.ownerDocument.documentElement;
+    await expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+  },
+};
+
+/** The hidden text takes up no room: at every width the paragraph breaks into the same lines and has the same height with it as without it. */
+export const ExternalTakesUpNoRoom: Story = {
+  args: { href: 'https://example.org/data', target: '_blank', children: 'Open the dataset with a long name so that it wraps' },
+  decorators: [(Story) => <p style={{ margin: 0, width: 200 }}>See <Story /> for details.</p>],
+  play: async ({ canvasElement }) => {
+    const para = canvasElement.querySelector('p') as HTMLElement;
+    const hidden = para.querySelector('a span:last-child') as HTMLElement;
+    const measure = () => `${Math.round(para.getBoundingClientRect().height * 100)}|${[...para.querySelectorAll('a')[0].getClientRects()].map((r) => `${Math.round(r.left)}-${Math.round(r.right)}`).join(',')}`;
+    for (let width = 120; width <= 420; width += 1) {
+      para.style.width = `${width}px`;
+      const withText = measure();
+      hidden.style.display = 'none';
+      const without = measure();
+      hidden.style.display = '';
+      await expect(withText, `at ${width}px`).toBe(without);
+    }
+  },
+};
+
 export const Tidewater: Story = { globals: { theme: 'tidewater' } };
