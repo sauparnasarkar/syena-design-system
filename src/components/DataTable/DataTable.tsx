@@ -174,9 +174,9 @@ function ResizeEdge({ api, column, name, floor, fit, step }: Pick<IHeaderParams,
     return () => column.removeEventListener('widthChanged', listener);
   }, [column]);
   const set = (next: number, widening = false) => {
-    // Widening never narrows: a column already wider than the longest value (the grid's own sizing, or a drag) is left where it is.
-    const target = Math.min(fit, Math.max(floor, next));
-    api.setColumnWidths([{ key: column.getColId(), newWidth: Math.round(widening ? Math.max(width, target) : target) }]);
+    // Widening never narrows: a column already wider than the longest value (the grid's own sizing, or a drag) is left where it is. Narrowing moves from where the column is, a step at a time.
+    const target = widening ? Math.max(width, Math.min(fit, next)) : Math.max(floor, next);
+    api.setColumnWidths([{ key: column.getColId(), newWidth: Math.round(target) }]);
   };
   const onKeyDown = (event: React.KeyboardEvent) => {
     const by = event.shiftKey ? step * 5 : step;
@@ -500,6 +500,8 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
   const peekBox = useRef<HTMLDivElement>(null);
   const gridArea = useRef<HTMLDivElement>(null);
   const peeking = useRef<HTMLElement | null>(null);
+  // How the peek on show was started: by the pointer, by keyboard focus, or by a tap. Only what started it puts it away, so moving the mouse does not put away the peek of a cell the keyboard is on.
+  const peekBy = useRef<'pointer' | 'focus' | 'tap'>('pointer');
   useEffect(() => {
     const area = gridArea.current;
     if (!area) return undefined;
@@ -507,16 +509,18 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       const cell = target instanceof Element ? target.closest<HTMLElement>('.ag-cell') : null;
       return cell && cell.scrollWidth > cell.clientWidth + 1 ? cell : null;
     };
-    const show = (cell: HTMLElement) => {
+    const show = (cell: HTMLElement, by: 'pointer' | 'focus' | 'tap') => {
       peeking.current = cell;
+      peekBy.current = by;
       setPeek({ text: cell.textContent ?? '', cell });
     };
     const hide = () => { peeking.current = null; setPeek(null); };
+    const hideIf = (by: 'pointer' | 'focus' | 'tap') => { if (peeking.current && peekBy.current === by) hide(); };
     // A touch is followed by mouse events and a focus that its tap causes, which are not the reader hovering or tabbing: they must not show the peek before the tap's own click is heard.
     let lastPointer = 'mouse';
     const onPointer = (event: PointerEvent) => { lastPointer = event.pointerType; };
-    const onOver = (event: MouseEvent) => { if (lastPointer === 'touch') return; const cell = cutCell(event.target); if (cell) show(cell); else hide(); };
-    const onFocus = (event: FocusEvent) => { if (lastPointer === 'touch') return; const cell = cutCell(event.target); if (cell) show(cell); else hide(); };
+    const onOver = (event: MouseEvent) => { if (lastPointer === 'touch') return; const cell = cutCell(event.target); if (cell) show(cell, 'pointer'); else hideIf('pointer'); };
+    const onFocus = (event: FocusEvent) => { if (lastPointer === 'touch') return; const cell = cutCell(event.target); if (cell) show(cell, 'focus'); else hideIf('focus'); };
     // A tap: the peek is shown on the first tap on a cut cell and that tap goes no further; the next tap on the same cell is the reader's tap on the row.
     const onTap = (event: MouseEvent) => {
       if ((event as PointerEvent).pointerType !== 'touch') return;
@@ -526,7 +530,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       if (peeking.current === cell) { hide(); return; }
       event.stopPropagation();
       event.preventDefault();
-      show(cell);
+      show(cell, 'tap');
     };
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') hide(); };
     // Heard on the whole page: a reader who touched the table and then tabs into it from a control outside has used the keyboard.
@@ -535,16 +539,19 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     const onKeyUsed = () => { lastPointer = 'keyboard'; };
     document.addEventListener('keydown', onKeyUsed, true);
     area.addEventListener('mouseover', onOver);
-    area.addEventListener('mouseleave', hide);
+    const onLeave = () => hideIf('pointer');
+    area.addEventListener('mouseleave', onLeave);
     area.addEventListener('focusin', onFocus);
-    area.addEventListener('focusout', hide);
+    const onBlur = () => hideIf('focus');
+    area.addEventListener('focusout', onBlur);
     area.addEventListener('click', onTap, true);
     area.addEventListener('keydown', onKey);
-    area.addEventListener('scroll', hide, true);
+    // A scroll of the grid or of the page moves the cell from under the peek, which is fixed to the view: it is put away.
+    document.addEventListener('scroll', hide, true);
     return () => {
       document.removeEventListener('pointerover', onPointer, true); document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKeyUsed, true);
-      area.removeEventListener('mouseover', onOver); area.removeEventListener('mouseleave', hide); area.removeEventListener('focusin', onFocus);
-      area.removeEventListener('focusout', hide); area.removeEventListener('click', onTap, true); area.removeEventListener('keydown', onKey); area.removeEventListener('scroll', hide, true);
+      area.removeEventListener('mouseover', onOver); area.removeEventListener('mouseleave', onLeave); area.removeEventListener('focusin', onFocus);
+      area.removeEventListener('focusout', onBlur); area.removeEventListener('click', onTap, true); area.removeEventListener('keydown', onKey); document.removeEventListener('scroll', hide, true);
     };
   }, [columnDefs]);
 

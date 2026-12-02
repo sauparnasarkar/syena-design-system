@@ -488,3 +488,61 @@ export const KeyboardFocusAfterATouchStillShowsThePeek: Story = {
     await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG));
   },
 };
+
+export const AValueTallerThanTheViewIsClampedNotLeftToScrollInAPeekThatTakesNoPointer: Story = {
+  render: () => <Room label="Clamp"><DataTable<Row> columns={columns} rows={[{ ...rows[0], entity: HUGE }, rows[1]]} caption="A value far longer than the screen" /></Room>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Clamp' });
+    await ready(table);
+    await userEvent.hover(cellsOf(table, 'entity').find((c) => c.textContent === HUGE)!);
+    await waitFor(() => expect(peekOf(table)).not.toBeNull());
+    const peek = peekOf(table)!;
+    // It takes no pointer, so it does not offer a scroll it could not give: what does not fit is clipped, not scrollable.
+    await expect(['auto', 'scroll']).not.toContain(getComputedStyle(peek).overflowY);
+    await expect(getComputedStyle(peek).pointerEvents).toBe('none');
+  },
+};
+
+export const ANarrowingKeyMovesAStepFromWhereTheColumnIsEvenWhenItIsWiderThanItsLongestValue: Story = {
+  render: () => <Wide label="Narrow step"><DataTable<Row> columns={columns} rows={rows} caption="Narrow a column that was dragged wide" /></Wide>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Narrow step' });
+    await ready(table);
+    const handle = table.querySelector<HTMLElement>('.ag-header-cell[col-id="entity"] .ag-header-cell-resize')!;
+    await touchDrag(handle, 900);
+    const wide = () => widthOf(table, 'entity');
+    await waitFor(() => expect(wide()).toBeGreaterThan(1000));
+    const before = wide();
+    edgeOf(table, 'entity').focus();
+    await userEvent.keyboard('{ArrowLeft}');
+    await waitFor(() => expect(wide()).toBeLessThan(before));
+    // One step (16 px), not a jump down to the longest value's width.
+    await expect(before - wide()).toBeLessThan(40);
+  },
+};
+
+export const MovingTheMouseDoesNotPutAwayThePeekOfTheCellTheKeyboardIsOn: Story = {
+  render: () => <Room label="Both"><DataTable<Row> columns={columns} rows={rows} caption="Keyboard focus, then the mouse" /></Room>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Both' });
+    await ready(table);
+    longCell(table).focus();
+    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG));
+    await userEvent.hover(cellsOf(table, 'entity').find((c) => c.textContent === 'Short entity')!);
+    await new Promise((r) => setTimeout(r, 150));
+    await expect(peekOf(table)?.textContent).toBe(LONG);
+  },
+};
+
+export const ScrollingThePageLeavesNoPeekBehind: Story = {
+  render: () => <div style={{ paddingBlockEnd: '120vh' }}><Room label="Scroll"><DataTable<Row> columns={columns} rows={rows} caption="Scroll after hovering" /></Room></div>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Scroll' });
+    await ready(table);
+    await userEvent.hover(longCell(table));
+    await waitFor(() => expect(peekOf(table)).not.toBeNull());
+    window.scrollBy(0, 60);
+    await waitFor(() => expect(peekOf(table)).toBeNull());
+    window.scrollTo(0, 0);
+  },
+};

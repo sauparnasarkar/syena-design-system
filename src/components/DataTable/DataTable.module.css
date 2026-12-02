@@ -157,8 +157,13 @@
   box-sizing: border-box;
   width: max-content;
   max-width: min(calc(var(--syn-layout-field-min) * 1.5), calc(100vw - 2 * var(--syn-space-2)));
+  /* A value taller than the view is shown as far as the view allows and ends with an ellipsis: the peek takes no pointer, so it is not something to scroll; the rest is read by widening the column, or in the download. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 12;
+  line-clamp: 12;
   max-height: calc(100vh - 2 * var(--syn-space-2));
-  overflow-y: auto;
+  overflow: hidden;
   /* Placed from its own size once it is drawn (see the table's layout effect): hidden until then. */
   visibility: hidden;
   padding: var(--syn-space-1) var(--syn-space-2);
