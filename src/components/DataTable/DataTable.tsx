@@ -1,5 +1,5 @@
 import type { ColDef, GridApi, ICellRendererParams, IHeaderParams } from 'ag-grid-community';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { gridRowHeight, type GridDensity } from '../../grid/params';
 import { numericColumn, ThemedGrid } from '../../grid/ThemedGrid';
 import { ValuesFilter } from '../../grid/ValuesFilter';
@@ -31,6 +31,10 @@ export interface DataTableColumn<Row> {
   format?: (value: unknown, row: Row) => string;
   /** The decimals every number in a numeric column is written with. By default the most any value in the column has, so the column lines up. */
   decimals?: number;
+  /** The widest a text column starts, in pixels, including its padding; `'none'` lifts the limit. By default a text column starts no wider than 40 characters of its text. The reader can widen it by dragging its edge. */
+  maxWidth?: number | 'none';
+  /** What this text column does with a value wider than its starting width, when the table's `overflow` is not what it wants. */
+  overflow?: 'truncate' | 'wrap';
 }
 
 export interface DataTableProps<Row> {
@@ -53,6 +57,8 @@ export interface DataTableProps<Row> {
   filterable?: boolean;
   /** Called when the filters change or the rows do, with whether any filter is applied and how many rows are shown out of how many are loaded; `clear` removes every filter. A page that wants to say what a filter does not reach draws that itself. */
   onFilterChange?: (info: DataTableFilterInfo) => void;
+  /** What a text column does with a value wider than its starting width: `truncate` (the default) ends it with an ellipsis on one line, and rows stay one height; `wrap` wraps it at spaces and the row grows. A column can say otherwise with its own `overflow`. */
+  overflow?: 'truncate' | 'wrap';
 }
 
 export interface DataTableFilterInfo {
@@ -155,8 +161,52 @@ function FilterButton({ api, column, name, onOpen }: Pick<IHeaderParams, 'api' |
   );
 }
 
+/**
+ * The edge of a column held to its limit, for the keyboard: the grid's own edge resizes by pointer and by touch drag, and this one by the arrow keys (a step, or five with Shift), Home (the narrowest the column
+ * goes) and End or Enter (as wide as its longest value). It is a separator a reader can focus, with a focus ring, and it has the 24 px target of any control; it does not take the pointer, which the grid's edge has.
+ */
+function ResizeEdge({ api, column, name, floor, fit, step }: Pick<IHeaderParams, 'api' | 'column'> & { name: string; floor: number; fit: number; step: number }) {
+  const [width, setWidth] = useState(Math.round(column.getActualWidth()));
+  useEffect(() => {
+    const listener = () => setWidth(Math.round(column.getActualWidth()));
+    column.addEventListener('widthChanged', listener);
+    listener();
+    return () => column.removeEventListener('widthChanged', listener);
+  }, [column]);
+  const set = (next: number, widening = false) => {
+    // Widening never narrows: a column already wider than the longest value (the grid's own sizing, or a drag) is left where it is. Narrowing moves from where the column is, a step at a time.
+    const target = widening ? Math.max(width, Math.min(fit, next)) : Math.max(floor, next);
+    api.setColumnWidths([{ key: column.getColId(), newWidth: Math.round(target) }]);
+  };
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const by = event.shiftKey ? step * 5 : step;
+    const keys: Record<string, number> = { ArrowRight: by, ArrowLeft: -by };
+    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+    if (event.key in keys) { const delta = rtl ? -keys[event.key] : keys[event.key]; set(width + delta, delta > 0); }
+    else if (event.key === 'Home') set(floor);
+    else if (event.key === 'End' || event.key === 'Enter') set(fit);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  return (
+    <span
+      role="separator"
+      aria-orientation="vertical"
+      tabIndex={0}
+      aria-label={`Resize ${name}`}
+      aria-valuemin={Math.round(floor)}
+      aria-valuemax={Math.round(fit)}
+      aria-valuenow={width}
+      className={styles.resizeEdge}
+      onKeyDown={onKeyDown}
+      onClick={(event) => event.stopPropagation()}
+    />
+  );
+}
+
 /** A column header: its name, which wraps at spaces, and the unit on its own smaller line, as in `Table`; the filter button when the column has a filter. */
-function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, column, api, progressSort }: IHeaderParams & { unit?: string; numeric?: boolean; filterable?: boolean; onOpenFilter?: (columnId: string) => void }) {
+function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, resizeEdge, column, api, progressSort }: IHeaderParams & { unit?: string; numeric?: boolean; filterable?: boolean; onOpenFilter?: (columnId: string) => void; resizeEdge?: { floor: number; fit: number; step: number } }) {
   const [sort, setSort] = useState(column.getSort() ?? null);
   useEffect(() => {
     const listener = () => setSort(column.getSort() ?? null);
@@ -174,6 +224,7 @@ function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, co
         {unit ? <span className={styles.unit} data-syn-part="unit">{unit}</span> : null}
       </span>
       {sort ? <Icon name={sort === 'asc' ? 'up' : 'down'} size="small" /> : null}
+      {resizeEdge ? <ResizeEdge api={api} column={column} name={displayName} {...resizeEdge} /> : null}
     </div>
   );
 }
@@ -181,6 +232,11 @@ function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, co
 /** A label that wraps: at spaces only, so no word is ever split. */
 function WrappedLabel({ valueFormatted, value }: ICellRendererParams) {
   return <span className={styles.label}>{String(valueFormatted ?? value ?? '')}</span>;
+}
+
+/** Text a column wraps on request: at spaces, and inside a word only where one word (an identifier) is wider than the column. */
+function WrappedText({ valueFormatted, value }: ICellRendererParams) {
+  return <span className={styles.text}>{String(valueFormatted ?? value ?? '')}</span>;
 }
 
 /** The digits after the point in a number as it is written, with the noise of binary arithmetic (0.1 + 0.2) rounded away. */
@@ -201,7 +257,7 @@ const cellText = <Row extends object>(col: DataTableColumn<Row>, row: Row) => {
  * least two number columns show beside it; the others take their content width and share the rest, so
  * the last column meets the right edge. Numbers and their headers are right-aligned in the figure face.
  */
-export function DataTable<Row extends object>({ columns: given, rows, caption, maxVisibleRows = 10, loading, density = 'comfortable', emptyMessage = 'Nothing to show.', emptyAction, onRowSelected, exportFileName, filterable = false, onFilterChange }: DataTableProps<Row>) {
+export function DataTable<Row extends object>({ columns: given, rows, caption, maxVisibleRows = 10, loading, density = 'comfortable', emptyMessage = 'Nothing to show.', emptyAction, onRowSelected, exportFileName, filterable = false, onFilterChange, overflow = 'truncate' }: DataTableProps<Row>) {
   // A column that does not say whether it is numeric is, when every value in it that is there is a number. A numeric column
   // that does not say its decimals is written to the most any value in it has, so the figures line up down the column.
   const columns = useMemo(() => given.map((col) => {
@@ -256,6 +312,11 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     const labelPadding = (gridRowHeight(t, toPx, density) - 2 * toPx(t['layout-border-hairline']) - toPx(t['type-text-sm-line'])) / 2;
     // A little slack, since the ruler and the grid round glyph advances differently.
     const slack = (n: number) => Math.ceil(n * 1.03) + pad + 2;
+    // A text column starts no wider than 40 characters of its text, each as wide as the figure face's widest digit: a length that follows the text size, not a table of sizes.
+    const figureAdvance = advanceIn(figure);
+    const widestDigit = Math.max(...[...'0123456789'].map(figureAdvance));
+    const startWidth = slack(40 * widestDigit);
+    const wrapsOver = (col: DataTableColumn<Row>) => (col.overflow ?? overflow) === 'wrap';
     const longestWord = (texts: string[], font: string) => Math.max(0, ...texts.flatMap((x) => x.split(/\s+/)).map((w) => textWidth(w, font)));
     // A column's width is measured from the strings that can be its widest, not from every cell: the time taken would grow with the rows. The headers are few and all measured.
     const headerFont = `600 ${ui}`;
@@ -280,9 +341,15 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       // A column with a filter keeps the room its header had without one, so the button does not make the name wrap a line further.
       const reserve = filterable && col.filterable !== false ? filterButton : 0;
       // A column with no space in any cell has one word for each cell: the words are the cells, already measured.
-      const word = Math.max(texts.some((text) => /\s/.test(text)) ? widestWidth(distinctWords(texts), { widthOf, pairAdjust, measure }) : whole, longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
+      const cellWord = texts.some((text) => /\s/.test(text)) ? widestWidth(distinctWords(texts), { widthOf, pairAdjust, measure }) : whole;
+      const headerWord = longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve;
+      const word = Math.max(cellWord, headerWord);
             // Wide cells set the width: the button's room is added to theirs, so the header keeps the room it had without a filter.
-      return { whole: slack(Math.max(whole + reserve, word)), word: slack(word) };
+      const natural = slack(Math.max(whole + reserve, word));
+      // A text column starts no wider than its limit. What it holds beyond that is cut (or wraps, inside a word too when it is one word, such as an identifier); its header's longest word is never cut.
+      const limit = col.numeric || col.maxWidth === 'none' ? Number.POSITIVE_INFINITY : (col.maxWidth ?? startWidth);
+      const headerFloor = slack(headerWord);
+      return { whole: Math.max(Math.min(natural, limit), headerFloor), natural, word: slack(word), floor: Math.max(headerFloor, Math.min(slack(cellWord), limit)) };
     });
     const isPinned = columns.map((col, i) => col.pinned ?? i === 0);
     const free = info.filter((_, i) => !isPinned[i]);
@@ -296,18 +363,26 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
         headerComponent: ColumnHeader,
         // The header is as tall as its tallest name once it wraps, and no shorter than a row.
         autoHeaderHeight: true,
-        headerComponentParams: { unit: col.unit, numeric: !!col.numeric, filterable: filterable && col.filterable !== false, onOpenFilter: rememberOpener },
+        headerComponentParams: {
+          unit: col.unit, numeric: !!col.numeric, filterable: filterable && col.filterable !== false, onOpenFilter: rememberOpener,
+          // A column held to its limit has an edge a reader can move from the keyboard too: no narrower than its floor, and as wide as its longest value at the most.
+          ...(info[i].natural > info[i].whole ? { resizeEdge: { floor: Math.max(minPx, info[i].floor), fit: info[i].natural, step: toPx(t['space-4']) } } : {}),
+        },
         sortable: col.sortable ?? true,
         // A filter matches what the cell shows: a number by its value, anything else by its text.
-        ...(filterable && col.filterable !== false
+        // Keys pressed on a filter button or a resize edge are its own (Enter opens the filter, the arrows move the edge, Tab moves on, Escape goes on to a dialog), and Tab on a header that has
+        // one moves into it: the grid's header navigation leaves both alone, so they are reachable from the keyboard and not only by a click.
+        ...((filterable && col.filterable !== false) || info[i].natural > info[i].whole
           ? {
-              // Keys pressed on a filter button are the button's own (Enter opens it, Tab moves to the next button, Escape goes on to a dialog), and Tab on a header
-              // that has one moves into it: the grid's header navigation leaves both alone, so the buttons are reachable from the keyboard and not only by a click.
               suppressHeaderKeyboardEvent: ({ event }: { event: KeyboardEvent }) => {
                 const target = event.target;
                 if (!(target instanceof HTMLElement)) return false;
-                return target.closest('button') !== null || (event.key === 'Tab' && target.classList.contains('ag-header-cell') && target.querySelector('button') !== null);
+                return target.closest('button, [role="separator"]') !== null || (event.key === 'Tab' && target.classList.contains('ag-header-cell') && target.querySelector('button, [role="separator"]') !== null);
               },
+            }
+          : {}),
+        ...(filterable && col.filterable !== false
+          ? {
               ...(col.valuesFilter
                 ? { filter: ValuesFilter, filterParams: { cellText: (row: Row) => cellText(col, row), label: col.header } }
                 // Up to five conditions, joined as the reader chooses.
@@ -319,26 +394,41 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       if (isPinned[i]) {
         // The label column is as wide as its text up to what leaves room for two number columns, and never
         // narrower than its longest word. A label that does not fit wraps at spaces, never inside a word.
-        const w = Math.max(Math.max(minPx, info[i].word), Math.min(info[i].whole, room));
+        const w = Math.max(Math.max(minPx, info[i].floor), Math.min(info[i].whole, room));
         total += w;
+        // The label wraps where the room cannot hold it, and where it is wider than its limit when the column says it wraps.
+        const byLimit = wrapsOver(col);
+        const wraps = w < info[i].whole || wrapsOver(col);
         return {
           ...base, pinned: 'left' as const, width: w,
-          ...(w < info[i].whole ? { wrapText: true, autoHeight: true, cellRenderer: WrappedLabel, cellStyle: { lineHeight: 'var(--syn-type-text-sm-line)', paddingBlock: labelPadding } } : {}),
+          ...(wraps ? { wrapText: true, autoHeight: true, cellRenderer: byLimit ? WrappedText : WrappedLabel, cellStyle: { lineHeight: 'var(--syn-type-text-sm-line)', paddingBlock: labelPadding } } : {}),
         };
       }
-      const min = Math.max(minPx, info[i].word);
+      const min = Math.max(minPx, info[i].floor);
       total += info[i].whole;
-      return { ...base, flex: info[i].whole, minWidth: min };
+      // A text column that wraps, and has a value wider than its starting width, is as tall as its tallest value; every other column stays one line (a value wider than the column ends with an ellipsis).
+      // A column that wraps does so whatever its width is now: a reader who narrows it gets taller rows, not cut values.
+      const wraps = !col.numeric && wrapsOver(col);
+      return {
+        ...base, flex: info[i].whole, minWidth: min,
+        ...(wraps ? { wrapText: true, autoHeight: true, cellRenderer: WrappedText, cellStyle: { lineHeight: 'var(--syn-type-text-sm-line)', paddingBlock: labelPadding } } : {}),
+      };
     });
     return { defs, scrolls: total > width };
-  }, [columns, rows, t, width, fontsReady, filterable, rememberOpener, host, density]);
+  }, [columns, rows, t, width, fontsReady, filterable, rememberOpener, host, density, overflow]);
 
   // Row heights follow the wrapped labels, so they are measured again whenever the columns change width,
   // the rows change, or a face finishes loading; the grid then re-fits its height to the new rows.
   const [api, setApi] = useState<GridApi<Row> | null>(null);
+  // Whether the columns, as the reader has since widened them, need more than the room: the table then says so and scrolls, as one that began too wide does.
+  const [widened, setWidened] = useState(false);
   useEffect(() => {
     if (!api || api.isDestroyed()) return undefined;
-    const settle = () => { if (!api.isDestroyed()) api.resetRowHeights(); };
+    const measureScroll = () => {
+      const viewport = gridArea.current?.querySelector<HTMLElement>('.ag-body-horizontal-scroll-viewport');
+      if (viewport) setWidened(viewport.scrollWidth > viewport.clientWidth + 1);
+    };
+    const settle = () => { if (!api.isDestroyed()) { api.resetRowHeights(); measureScroll(); } };
     let second = 0;
     const first = requestAnimationFrame(() => { settle(); second = requestAnimationFrame(settle); });
     api.addEventListener('columnResized', settle);
@@ -404,6 +494,108 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     return () => popupHost.removeEventListener('keydown', onKey);
   }, [popupHost, api, returnFocus]);
 
+  // A value that is cut off is shown whole, for a sighted reader, on hover and on keyboard focus, and on a tap on a touch screen (the first tap shows it and does not open the row; a second tap on the
+  // same cell goes on to the row as usual). It is drawn for the eye only: the cell keeps its whole text for a screen reader, since the cut is CSS, so nothing is added to be read twice.
+  const [peek, setPeek] = useState<{ text: string; cell: HTMLElement } | null>(null);
+  const peekBox = useRef<HTMLDivElement>(null);
+  const gridArea = useRef<HTMLDivElement>(null);
+  const peeking = useRef<HTMLElement | null>(null);
+  // How the peek on show was started: by the pointer, by keyboard focus, or by a tap. Only what started it puts it away, so moving the mouse does not put away the peek of a cell the keyboard is on.
+  const peekBy = useRef<'pointer' | 'focus' | 'tap'>('pointer');
+  useEffect(() => {
+    const area = gridArea.current;
+    if (!area) return undefined;
+    const cutCell = (target: EventTarget | null) => {
+      const cell = target instanceof Element ? target.closest<HTMLElement>('.ag-cell') : null;
+      return cell && cell.scrollWidth > cell.clientWidth + 1 ? cell : null;
+    };
+    const show = (cell: HTMLElement, by: 'pointer' | 'focus' | 'tap') => {
+      peeking.current = cell;
+      peekBy.current = by;
+      setPeek({ text: cell.textContent ?? '', cell });
+    };
+    const hide = () => { peeking.current = null; setPeek(null); };
+    const hideIf = (by: 'pointer' | 'focus' | 'tap') => { if (peeking.current && peekBy.current === by) hide(); };
+    // A touch is followed by mouse events and a focus that its tap causes, which are not the reader hovering or tabbing: they must not show the peek before the tap's own click is heard.
+    let lastPointer = 'mouse';
+    const onPointer = (event: PointerEvent) => { lastPointer = event.pointerType; };
+    const onOver = (event: MouseEvent) => { if (lastPointer === 'touch') return; const cell = cutCell(event.target); if (cell) show(cell, 'pointer'); else hideIf('pointer'); };
+    const onFocus = (event: FocusEvent) => { if (lastPointer === 'touch') return; const cell = cutCell(event.target); if (cell) show(cell, 'focus'); else hideIf('focus'); };
+    // A tap: the peek is shown on the first tap on a cut cell and that tap goes no further; the next tap on the same cell is the reader's tap on the row.
+    const onTap = (event: MouseEvent) => {
+      if ((event as PointerEvent).pointerType !== 'touch') return;
+      const cell = cutCell(event.target);
+      if (!cell) { hide(); return; }
+      // Decided here, not in the state's updater: whether the tap goes on to the row must be known before the event moves on.
+      if (peeking.current === cell) { hide(); return; }
+      event.stopPropagation();
+      event.preventDefault();
+      show(cell, 'tap');
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') hide(); };
+    // Heard on the whole page: a reader who touched the table and then tabs into it from a control outside has used the keyboard.
+    document.addEventListener('pointerover', onPointer, true);
+    document.addEventListener('pointerdown', onPointer, true);
+    const onKeyUsed = () => { lastPointer = 'keyboard'; };
+    document.addEventListener('keydown', onKeyUsed, true);
+    area.addEventListener('mouseover', onOver);
+    const onLeave = () => hideIf('pointer');
+    area.addEventListener('mouseleave', onLeave);
+    area.addEventListener('focusin', onFocus);
+    const onBlur = () => hideIf('focus');
+    area.addEventListener('focusout', onBlur);
+    area.addEventListener('click', onTap, true);
+    area.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerover', onPointer, true); document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKeyUsed, true);
+      area.removeEventListener('mouseover', onOver); area.removeEventListener('mouseleave', onLeave); area.removeEventListener('focusin', onFocus);
+      area.removeEventListener('focusout', onBlur); area.removeEventListener('click', onTap, true); area.removeEventListener('keydown', onKey); 
+    };
+  }, [columnDefs]);
+
+  // The peek is placed from its own size: under the cell, or over it where that is where it fits, and in from the edge of the view (by the cell's own edges: the grid keeps its left-to-right layout in a right-to-left page).
+  const placePeek = useCallback(() => {
+    const el = peekBox.current; const cell = peeking.current;
+    if (!el || !cell) return;
+    const gap = t ? toPx(t['space-1']) : 4;
+    const box = cell.getBoundingClientRect();
+    const height = el.offsetHeight; const width = el.offsetWidth;
+    const below = window.innerHeight - box.bottom - gap; const above = box.top - gap;
+    let top = box.bottom + gap;
+    if (height > below) top = height <= above ? box.top - gap - height : (below >= above ? window.innerHeight - height : 0);
+    const rtl = getComputedStyle(cell).direction === 'rtl';
+    const left = rtl ? box.right - width : box.left;
+    el.style.top = `${Math.max(0, Math.min(top, window.innerHeight - height))}px`;
+    el.style.left = `${Math.max(0, Math.min(left, window.innerWidth - width))}px`;
+    el.style.visibility = 'visible';
+  }, [t]);
+  useLayoutEffect(() => { if (peek) placePeek(); }, [peek, placePeek]);
+  // A scroll of the page or of the grid moves the cell from under the peek, which is fixed to the view: the peek follows it, and goes when the cell has left the view.
+  useEffect(() => {
+    if (!peek) return undefined;
+    let frame = 0;
+    const follow = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const box = peek.cell.getBoundingClientRect();
+        // The cell must still be seen: inside the page's view and inside every ancestor that clips it (the grid's scrolling area, a scrolling dialog body). Found from the styles, not from the grid's own class names.
+        let region = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+        for (let el = peek.cell.parentElement; el && el !== document.body; el = el.parentElement) {
+          const { overflowX, overflowY } = getComputedStyle(el);
+          if (overflowX === 'visible' && overflowY === 'visible') continue;
+          const r = el.getBoundingClientRect();
+          region = { left: overflowX === 'visible' ? region.left : Math.max(region.left, r.left), right: overflowX === 'visible' ? region.right : Math.min(region.right, r.right), top: overflowY === 'visible' ? region.top : Math.max(region.top, r.top), bottom: overflowY === 'visible' ? region.bottom : Math.min(region.bottom, r.bottom) };
+        }
+        const seen = { left: Math.max(box.left, region.left), right: Math.min(box.right, region.right), top: Math.max(box.top, region.top), bottom: Math.min(box.bottom, region.bottom) };
+        const out = !peek.cell.isConnected || seen.right - seen.left < 1 || seen.bottom - seen.top < 1;
+        if (out) { peeking.current = null; setPeek(null); return; }
+        placePeek();
+      });
+    };
+    document.addEventListener('scroll', follow, true);
+    return () => { cancelAnimationFrame(frame); document.removeEventListener('scroll', follow, true); };
+  }, [peek, placePeek]);
+
   const fits = rows.length <= maxVisibleRows;
   const rowHeight = t ? gridRowHeight(t, toPx, density) : 0;
   const empty = (): ReactNode => <div className={styles.empty}>{emptyMessage}</div>;
@@ -414,10 +606,13 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
         <p id={captionId} className={styles.caption}>{caption}</p>
         {exportFileName ? <Button size="small" icon="download" aria-label={`Download CSV: ${caption}`} disabled={!api} onClick={exportCsv}>Download CSV</Button> : null}
       </div>
-      {columnDefs?.scrolls ? <p className={styles.caption}>Scroll sideways to see every column.</p> : null}
+      {columnDefs?.scrolls || widened ? <p className={styles.caption}>Scroll sideways to see every column.</p> : null}
       {columnDefs ? (
-        <ThemedGrid<Row> rowData={rows} columnDefs={columnDefs.defs} suppressHorizontalScroll={!columnDefs.scrolls} ariaLabelledBy={captionId} ariaLabel={caption} fitRows={fits && rows.length > 0} height={rows.length === 0 ? rowHeight * 5 : rowHeight * (maxVisibleRows + 1)} loading={loading} density={density} onReady={setApi} noRowsOverlayComponent={empty} popupParent={popupHost} onRowSelected={onRowSelected} />
+        <div ref={gridArea} className={styles.gridArea}>
+        <ThemedGrid<Row> rowData={rows} columnDefs={columnDefs.defs} suppressHorizontalScroll={!columnDefs.scrolls && !widened} ariaLabelledBy={captionId} ariaLabel={caption} fitRows={fits && rows.length > 0} height={rows.length === 0 ? rowHeight * 5 : rowHeight * (maxVisibleRows + 1)} loading={loading} density={density} onReady={setApi} noRowsOverlayComponent={empty} popupParent={popupHost} onRowSelected={onRowSelected} />
+        </div>
       ) : null}
+      {peek ? <div ref={peekBox} aria-hidden="true" className={styles.peek}>{peek.text}</div> : null}
       {/* Escape in an open filter closes the filter and goes no further: it must not also close a dialog the table is in. */}
       {filterable ? <div ref={setPopupHost} role="presentation" className={styles.popupHost} /> : null}
       {rows.length === 0 && emptyAction ? <div className={styles.action}><Button size="small" onClick={emptyAction.onClick}>{emptyAction.label}</Button></div> : null}

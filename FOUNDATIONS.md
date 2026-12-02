@@ -1980,6 +1980,7 @@ with named values; there are no colour-named variants.
 - **Purpose and props.** A sortable, scrollable data grid built on the grid library. Props:
   `columns`, `rows`, `exportFileName`, `filterable` and `onFilterChange` (the last three are described under
   Export and filters in §6.2; a column takes `filterable: false` to opt out, or `valuesFilter: true` for a checklist of its values). A column whose values are all numbers is right-aligned without being told.
+  `overflow` (`'truncate'`, the default, or `'wrap'`) says what a text column does with a value wider than its starting width; a column can say otherwise with its own `overflow`, and sets or lifts its limit with `maxWidth` (see Narrow widths and Behaviour in §6.2).
 - **Anatomy and states.** As §6.2, including the grid theme derived from tokens. The first
   column is pinned and the others share the remaining width, so the last column meets the
   right edge of the header and of the container. Props also include `caption`, `loading`,
@@ -2417,6 +2418,13 @@ The header row is sticky at the top of the table's scroll region on `surface-sun
 - Heat cells use the sequential or diverging ramp for fill; the cell text is whichever of
   `data-text` and the dark ink reaches 4.5:1 on that fill.
 - In-cell bars use `data-cat-1` at the band opacity with the value printed beside them.
+- A text value wider than its column is cut off with an ellipsis on one line, and every row stays
+  one height (the default); or, where the table or the column says `overflow: 'wrap'`, it wraps at
+  spaces (inside a word only where one word, such as an identifier, is wider than the column) and
+  the row is as tall as its tallest cell. A value that is cut off is shown whole under its cell for a
+  sighted reader, in the inverse tooltip surface, on hover and on keyboard focus (Escape puts it
+  away); on a touch screen the first tap on it shows it without opening the row, and a second tap on
+  the same cell goes on to the row as usual.
 
 #### Behaviour
 
@@ -2430,6 +2438,15 @@ The header row is sticky at the top of the table's scroll region on `surface-sun
   "CO₂ per Capita (t/person)" is not cut off at phone width.
   A table that scrolls sideways says so, in a line under its caption and outside the scrolling area:
   a scrollbar that is hidden until it is touched is no cue, and a cut-off column is easily missed.
+- Long text: `overflow` on the table (and on a column) is `'truncate'`, the default for every
+  table, or `'wrap'`. The default never depends on how many rows a table has, so a table does not
+  change its behaviour as its selection grows. Wrapping suits a small table whose values are long
+  (rows of different heights slow a large grid); cutting off suits a large one. A column held to its
+  limit has an edge: dragging it with the pointer or a finger widens the column, double-clicking it
+  fits the column to its longest value, and the keyboard does the same through the edge's own stop
+  (Left and Right move it a step, with Shift five steps; Home is the narrowest the column goes; End
+  or Enter fits the longest value). The limit is only where the column starts. Widening one column
+  does not move the pinned first column. The edge is as wide as a control's minimum target.
 - Copy: selecting cells and copying yields tab-separated values with headers and units.
 - Export and filters, both off unless a table asks for them. *Download CSV*: a secondary small button at the end of the caption row, outside the scrolling region, named "Download CSV" followed by the caption. It exports the rows as the table shows them (its current sort and filters, each cell as written, the header with its unit as the first line), in the browser, and sends nothing. A cell whose text a spreadsheet would run as a formula (starting `=`, `+`, `-` or `@`, but not a plain signed number such as `+9.0%` or `−4`) gets a leading apostrophe. *Column filters*: a filter button in the header of each filterable column, beside the name: a number filter on a numeric column, a text filter on the rest, matched against the text the cell shows. The button is named "Filter" and the column, says "filtered" in its name when it is filtering, and carries a mark on the glyph as well as in words. A column can opt out. The number and text filters take up to five conditions, joined by one *and* or *or*. A column of repeated words can take a *values filter* instead (`valuesFilter: true` on the column): a search, *Select all*, *Select none* and *Clear*, and a checklist of the column's distinct values as the cells write them, each with its row count (an empty cell is listed as "(blank)", last). Choosing nothing is no filter and every row shows, which the status line says; choosing values shows only the rows with them; *Clear* removes the filter and the search. The list is read from every loaded row, so a value does not leave it because it was unticked; it shows up to 500 values and says "500 of N values shown; search to find more" beyond that. A choice is kept when the rows are replaced, and a value it does not include stays hidden. Tab goes to the search (and its clear button once it has text), *Select all*, *Select none*, *Clear* when there is a choice or a search to clear, then the values. Escape in the search clears the text and a second Escape closes the filter. A page that wants to say what a filter does not reach (for example that it only searches the rows loaded) draws that notice itself from the table's filter report. A filter is drawn inside the table's own element, fixed over the viewport, so a short table does not clip it and a table in a dialog keeps it inside the dialog; an ancestor that is both transformed and clipped (an animated panel) clips it too, until the shared overlay manager places overlays outside the page's layout.
 
@@ -2452,6 +2469,15 @@ the rest scroll. Labels and headers wrap at spaces only, never inside a word; a 
 sits on its own line under the name. A grid whose columns fit has no horizontal scrollbar, and
 one that scrolls sideways keeps the scrollbar's height below the last row only where the browser
 shows scrollbars that take space.
+
+A text column starts no wider than its limit: 40 characters of its text, each as wide as the figure
+face's widest digit, plus the cell's padding. A length from the text size, not a table of sizes, so it
+follows the type scale. One long value (an identifier, a title copied with its description) therefore
+does not set the width of the column for every row. Numeric columns have no limit, a header's longest
+word is never cut, and a column can set or lift its own limit (`maxWidth`, a number of pixels or
+`'none'`). The limit is where a column starts; a reader can widen it (see Behaviour). The pinned
+first column is limited in the same way where there is room for it; where the room cannot hold it,
+its label wraps at spaces as above.
 
 In both forms, columns are never narrower than `space-10`, and the grid and the static table
 fill the width available so no empty band remains to the right of the last column.
@@ -2502,6 +2528,11 @@ every parameter the theme sets.
 - A table has a caption or an accessible name that says what it holds and the period.
 - Header cells are `th` with `scope`; grouped headers use `colspan` with `scope="colgroup"`.
 - Every interactive cell element has an accessible name that includes the row.
+- A value that is cut off keeps its whole text in the cell: the cut is drawn by the style, not made in
+  the text, so a screen reader reads the value whole. The whole value shown under the cell is for the
+  eye and is hidden from assistive technology, and no description or title is added to be read twice.
+  The CSV download has the whole text. The keyboard's edge of a column is a separator with a name
+  ("Resize" and the column), its width as its value, a focus stop and a visible focus ring.
 - At 200 percent zoom the content reflows into the scroll region without loss of the first
   column or the header.
 

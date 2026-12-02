@@ -73,6 +73,13 @@
   hyphens: manual;
 }
 
+/* Text a column wraps on request: at spaces, and inside a word only where one word is wider than the column. */
+.text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: manual;
+}
+
 /* The button that opens a column's filter, in the header beside the name. A filtered column carries a mark on the glyph as well as its name in words. */
 .filterButton {
   position: relative;
@@ -136,4 +143,55 @@
 
 .popupHost :global(.ag-popup) {
   pointer-events: auto;
+}
+
+/* The cells' area is only where the table's pointer and focus events are heard: it takes no room of its own. */
+.gridArea {
+  display: contents;
+}
+
+/* A value that is cut off, shown whole under its cell for a sighted reader (hover, focus, a tap on a touch screen). It is not announced: the cell has the whole text. */
+.peek {
+  position: fixed;
+  z-index: var(--syn-layer-overlay);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(calc(var(--syn-layout-field-min) * 1.5), calc(100vw - 2 * var(--syn-space-2)));
+  /* A value taller than the view is shown as far as the view allows and ends with an ellipsis: the peek takes no pointer, so it is not something to scroll; the rest is read by widening the column, or in the download. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 12;
+  line-clamp: 12;
+  max-height: calc(100vh - 2 * var(--syn-space-2));
+  overflow: hidden;
+  /* Placed from its own size once it is drawn (see the table's layout effect): hidden until then. */
+  visibility: hidden;
+  padding: var(--syn-space-1) var(--syn-space-2);
+  border-radius: var(--syn-radius-control);
+  background: var(--syn-color-surface-inverse);
+  color: var(--syn-color-text-inverse);
+  box-shadow: var(--syn-elevation-2);
+  font: var(--syn-type-text-sm-weight) var(--syn-type-text-sm-size) / var(--syn-type-text-sm-line) var(--syn-type-text-sm-family);
+  letter-spacing: var(--syn-type-text-sm-tracking);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* The keyboard's edge of a column held to its limit: at the column's end, as tall as the header, as wide as a control's target; the pointer goes through it to the grid's own edge. */
+.resizeEdge {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: var(--syn-layout-target-min);
+  pointer-events: none;
+}
+
+.resizeEdge:focus-visible {
+  outline: var(--syn-layout-focus-ring-width) solid var(--syn-color-focus-ring);
+  outline-offset: calc(-1 * var(--syn-layout-focus-ring-width));
+}
+
+/* The grid's own edge is the size of a control's target, so a pointer or a finger can take it; the line it draws stays at the column's end. (Selected by attribute: the grid's class is not one of ours to name.) */
+.wrap :global([class~="ag-header-cell-resize"]) {
+  width: var(--syn-layout-target-min);
 }
