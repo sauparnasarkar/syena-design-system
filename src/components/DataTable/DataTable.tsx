@@ -31,6 +31,10 @@ export interface DataTableColumn<Row> {
   format?: (value: unknown, row: Row) => string;
   /** The decimals every number in a numeric column is written with. By default the most any value in the column has, so the column lines up. */
   decimals?: number;
+  /** The widest a text column starts, in pixels, including its padding; `'none'` lifts the limit. By default a text column starts no wider than 40 characters of its text. The reader can widen it by dragging its edge. */
+  maxWidth?: number | 'none';
+  /** What this text column does with a value wider than its starting width, when the table's `overflow` is not what it wants. */
+  overflow?: 'truncate' | 'wrap';
 }
 
 export interface DataTableProps<Row> {
@@ -53,6 +57,8 @@ export interface DataTableProps<Row> {
   filterable?: boolean;
   /** Called when the filters change or the rows do, with whether any filter is applied and how many rows are shown out of how many are loaded; `clear` removes every filter. A page that wants to say what a filter does not reach draws that itself. */
   onFilterChange?: (info: DataTableFilterInfo) => void;
+  /** What a text column does with a value wider than its starting width: `truncate` (the default) ends it with an ellipsis on one line, and rows stay one height; `wrap` wraps it at spaces and the row grows. A column can say otherwise with its own `overflow`. */
+  overflow?: 'truncate' | 'wrap';
 }
 
 export interface DataTableFilterInfo {
@@ -183,6 +189,11 @@ function WrappedLabel({ valueFormatted, value }: ICellRendererParams) {
   return <span className={styles.label}>{String(valueFormatted ?? value ?? '')}</span>;
 }
 
+/** Text a column wraps on request: at spaces, and inside a word only where one word (an identifier) is wider than the column. */
+function WrappedText({ valueFormatted, value }: ICellRendererParams) {
+  return <span className={styles.text}>{String(valueFormatted ?? value ?? '')}</span>;
+}
+
 /** The digits after the point in a number as it is written, with the noise of binary arithmetic (0.1 + 0.2) rounded away. */
 const fractionDigits = (value: number) => {
   const text = String(Number(value.toPrecision(12)));
@@ -201,7 +212,7 @@ const cellText = <Row extends object>(col: DataTableColumn<Row>, row: Row) => {
  * least two number columns show beside it; the others take their content width and share the rest, so
  * the last column meets the right edge. Numbers and their headers are right-aligned in the figure face.
  */
-export function DataTable<Row extends object>({ columns: given, rows, caption, maxVisibleRows = 10, loading, density = 'comfortable', emptyMessage = 'Nothing to show.', emptyAction, onRowSelected, exportFileName, filterable = false, onFilterChange }: DataTableProps<Row>) {
+export function DataTable<Row extends object>({ columns: given, rows, caption, maxVisibleRows = 10, loading, density = 'comfortable', emptyMessage = 'Nothing to show.', emptyAction, onRowSelected, exportFileName, filterable = false, onFilterChange, overflow = 'truncate' }: DataTableProps<Row>) {
   // A column that does not say whether it is numeric is, when every value in it that is there is a number. A numeric column
   // that does not say its decimals is written to the most any value in it has, so the figures line up down the column.
   const columns = useMemo(() => given.map((col) => {
@@ -256,6 +267,11 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     const labelPadding = (gridRowHeight(t, toPx, density) - 2 * toPx(t['layout-border-hairline']) - toPx(t['type-text-sm-line'])) / 2;
     // A little slack, since the ruler and the grid round glyph advances differently.
     const slack = (n: number) => Math.ceil(n * 1.03) + pad + 2;
+    // A text column starts no wider than 40 characters of its text, each as wide as the figure face's widest digit: a length that follows the text size, not a table of sizes.
+    const figureAdvance = advanceIn(figure);
+    const widestDigit = Math.max(...[...'0123456789'].map(figureAdvance));
+    const startWidth = slack(40 * widestDigit);
+    const wrapsOver = (col: DataTableColumn<Row>) => (col.overflow ?? overflow) === 'wrap';
     const longestWord = (texts: string[], font: string) => Math.max(0, ...texts.flatMap((x) => x.split(/\s+/)).map((w) => textWidth(w, font)));
     // A column's width is measured from the strings that can be its widest, not from every cell: the time taken would grow with the rows. The headers are few and all measured.
     const headerFont = `600 ${ui}`;
@@ -280,9 +296,15 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       // A column with a filter keeps the room its header had without one, so the button does not make the name wrap a line further.
       const reserve = filterable && col.filterable !== false ? filterButton : 0;
       // A column with no space in any cell has one word for each cell: the words are the cells, already measured.
-      const word = Math.max(texts.some((text) => /\s/.test(text)) ? widestWidth(distinctWords(texts), { widthOf, pairAdjust, measure }) : whole, longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve);
+      const cellWord = texts.some((text) => /\s/.test(text)) ? widestWidth(distinctWords(texts), { widthOf, pairAdjust, measure }) : whole;
+      const headerWord = longestWord([col.header, col.unit ?? ''], headerFont) + sortIcon + reserve;
+      const word = Math.max(cellWord, headerWord);
             // Wide cells set the width: the button's room is added to theirs, so the header keeps the room it had without a filter.
-      return { whole: slack(Math.max(whole + reserve, word)), word: slack(word) };
+      const natural = slack(Math.max(whole + reserve, word));
+      // A text column starts no wider than its limit. What it holds beyond that is cut (or wraps, inside a word too when it is one word, such as an identifier); its header's longest word is never cut.
+      const limit = col.numeric || col.maxWidth === 'none' ? Number.POSITIVE_INFINITY : (col.maxWidth ?? startWidth);
+      const headerFloor = slack(headerWord);
+      return { whole: Math.max(Math.min(natural, limit), headerFloor), natural, word: slack(word), floor: Math.max(headerFloor, Math.min(slack(cellWord), limit)) };
     });
     const isPinned = columns.map((col, i) => col.pinned ?? i === 0);
     const free = info.filter((_, i) => !isPinned[i]);
@@ -319,19 +341,27 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       if (isPinned[i]) {
         // The label column is as wide as its text up to what leaves room for two number columns, and never
         // narrower than its longest word. A label that does not fit wraps at spaces, never inside a word.
-        const w = Math.max(Math.max(minPx, info[i].word), Math.min(info[i].whole, room));
+        const w = Math.max(Math.max(minPx, info[i].floor), Math.min(info[i].whole, room));
         total += w;
+        // The label wraps where the room cannot hold it, and where it is wider than its limit when the column says it wraps.
+        const byLimit = wrapsOver(col) && w < info[i].natural;
+        const wraps = w < info[i].whole || byLimit;
         return {
           ...base, pinned: 'left' as const, width: w,
-          ...(w < info[i].whole ? { wrapText: true, autoHeight: true, cellRenderer: WrappedLabel, cellStyle: { lineHeight: 'var(--syn-type-text-sm-line)', paddingBlock: labelPadding } } : {}),
+          ...(wraps ? { wrapText: true, autoHeight: true, cellRenderer: byLimit ? WrappedText : WrappedLabel, cellStyle: { lineHeight: 'var(--syn-type-text-sm-line)', paddingBlock: labelPadding } } : {}),
         };
       }
-      const min = Math.max(minPx, info[i].word);
+      const min = Math.max(minPx, info[i].floor);
       total += info[i].whole;
-      return { ...base, flex: info[i].whole, minWidth: min };
+      // A text column that wraps, and has a value wider than its starting width, is as tall as its tallest value; every other column stays one line (a value wider than the column ends with an ellipsis).
+      const wraps = !col.numeric && wrapsOver(col) && info[i].natural > info[i].whole;
+      return {
+        ...base, flex: info[i].whole, minWidth: min,
+        ...(wraps ? { wrapText: true, autoHeight: true, cellRenderer: WrappedText, cellStyle: { lineHeight: 'var(--syn-type-text-sm-line)', paddingBlock: labelPadding } } : {}),
+      };
     });
     return { defs, scrolls: total > width };
-  }, [columns, rows, t, width, fontsReady, filterable, rememberOpener, host, density]);
+  }, [columns, rows, t, width, fontsReady, filterable, rememberOpener, host, density, overflow]);
 
   // Row heights follow the wrapped labels, so they are measured again whenever the columns change width,
   // the rows change, or a face finishes loading; the grid then re-fits its height to the new rows.

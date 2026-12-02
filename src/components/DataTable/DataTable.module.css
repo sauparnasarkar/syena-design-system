@@ -73,6 +73,13 @@
   hyphens: manual;
 }
 
+/* Text a column wraps on request: at spaces, and inside a word only where one word is wider than the column. */
+.text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: manual;
+}
+
 /* The button that opens a column's filter, in the header beside the name. A filtered column carries a mark on the glyph as well as its name in words. */
 .filterButton {
   position: relative;
