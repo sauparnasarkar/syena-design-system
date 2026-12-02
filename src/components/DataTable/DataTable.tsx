@@ -161,8 +161,48 @@ function FilterButton({ api, column, name, onOpen }: Pick<IHeaderParams, 'api' |
   );
 }
 
+/**
+ * The edge of a column held to its limit, for the keyboard: the grid's own edge resizes by pointer and by touch drag, and this one by the arrow keys (a step, or five with Shift), Home (the narrowest the column
+ * goes) and End or Enter (as wide as its longest value). It is a separator a reader can focus, with a focus ring, and it has the 24 px target of any control; it does not take the pointer, which the grid's edge has.
+ */
+function ResizeEdge({ api, column, name, floor, fit, step }: Pick<IHeaderParams, 'api' | 'column'> & { name: string; floor: number; fit: number; step: number }) {
+  const [width, setWidth] = useState(Math.round(column.getActualWidth()));
+  useEffect(() => {
+    const listener = () => setWidth(Math.round(column.getActualWidth()));
+    column.addEventListener('widthChanged', listener);
+    listener();
+    return () => column.removeEventListener('widthChanged', listener);
+  }, [column]);
+  const set = (next: number) => { api.setColumnWidths([{ key: column.getColId(), newWidth: Math.round(Math.min(fit, Math.max(floor, next))) }]); };
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const by = event.shiftKey ? step * 5 : step;
+    const keys: Record<string, number> = { ArrowRight: by, ArrowLeft: -by };
+    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+    if (event.key in keys) set(width + (rtl ? -keys[event.key] : keys[event.key]));
+    else if (event.key === 'Home') set(floor);
+    else if (event.key === 'End' || event.key === 'Enter') set(fit);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  return (
+    <span
+      role="separator"
+      aria-orientation="vertical"
+      tabIndex={0}
+      aria-label={`Resize ${name}`}
+      aria-valuemin={Math.round(floor)}
+      aria-valuemax={Math.round(fit)}
+      aria-valuenow={width}
+      className={styles.resizeEdge}
+      onKeyDown={onKeyDown}
+      onClick={(event) => event.stopPropagation()}
+    />
+  );
+}
+
 /** A column header: its name, which wraps at spaces, and the unit on its own smaller line, as in `Table`; the filter button when the column has a filter. */
-function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, column, api, progressSort }: IHeaderParams & { unit?: string; numeric?: boolean; filterable?: boolean; onOpenFilter?: (columnId: string) => void }) {
+function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, resizeEdge, column, api, progressSort }: IHeaderParams & { unit?: string; numeric?: boolean; filterable?: boolean; onOpenFilter?: (columnId: string) => void; resizeEdge?: { floor: number; fit: number; step: number } }) {
   const [sort, setSort] = useState(column.getSort() ?? null);
   useEffect(() => {
     const listener = () => setSort(column.getSort() ?? null);
@@ -180,6 +220,7 @@ function ColumnHeader({ displayName, unit, numeric, filterable, onOpenFilter, co
         {unit ? <span className={styles.unit} data-syn-part="unit">{unit}</span> : null}
       </span>
       {sort ? <Icon name={sort === 'asc' ? 'up' : 'down'} size="small" /> : null}
+      {resizeEdge ? <ResizeEdge api={api} column={column} name={displayName} {...resizeEdge} /> : null}
     </div>
   );
 }
@@ -318,18 +359,26 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
         headerComponent: ColumnHeader,
         // The header is as tall as its tallest name once it wraps, and no shorter than a row.
         autoHeaderHeight: true,
-        headerComponentParams: { unit: col.unit, numeric: !!col.numeric, filterable: filterable && col.filterable !== false, onOpenFilter: rememberOpener },
+        headerComponentParams: {
+          unit: col.unit, numeric: !!col.numeric, filterable: filterable && col.filterable !== false, onOpenFilter: rememberOpener,
+          // A column held to its limit has an edge a reader can move from the keyboard too: no narrower than its floor, and as wide as its longest value at the most.
+          ...(info[i].natural > info[i].whole ? { resizeEdge: { floor: Math.max(minPx, info[i].floor), fit: info[i].natural, step: toPx(t['space-4']) } } : {}),
+        },
         sortable: col.sortable ?? true,
         // A filter matches what the cell shows: a number by its value, anything else by its text.
-        ...(filterable && col.filterable !== false
+        // Keys pressed on a filter button or a resize edge are its own (Enter opens the filter, the arrows move the edge, Tab moves on, Escape goes on to a dialog), and Tab on a header that has
+        // one moves into it: the grid's header navigation leaves both alone, so they are reachable from the keyboard and not only by a click.
+        ...((filterable && col.filterable !== false) || info[i].natural > info[i].whole
           ? {
-              // Keys pressed on a filter button are the button's own (Enter opens it, Tab moves to the next button, Escape goes on to a dialog), and Tab on a header
-              // that has one moves into it: the grid's header navigation leaves both alone, so the buttons are reachable from the keyboard and not only by a click.
               suppressHeaderKeyboardEvent: ({ event }: { event: KeyboardEvent }) => {
                 const target = event.target;
                 if (!(target instanceof HTMLElement)) return false;
-                return target.closest('button') !== null || (event.key === 'Tab' && target.classList.contains('ag-header-cell') && target.querySelector('button') !== null);
+                return target.closest('button, [role="separator"]') !== null || (event.key === 'Tab' && target.classList.contains('ag-header-cell') && target.querySelector('button, [role="separator"]') !== null);
               },
+            }
+          : {}),
+        ...(filterable && col.filterable !== false
+          ? {
               ...(col.valuesFilter
                 ? { filter: ValuesFilter, filterParams: { cellText: (row: Row) => cellText(col, row), label: col.header } }
                 // Up to five conditions, joined as the reader chooses.

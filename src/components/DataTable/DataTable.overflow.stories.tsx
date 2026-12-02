@@ -230,3 +230,91 @@ export const ATapOnAValueThatIsNotCutOpensTheRowAsBefore: Story = {
     await expect(peekOf(table)).toBeNull();
   },
 };
+
+const edgeOf = (el: HTMLElement, col: string) => el.querySelector<HTMLElement>(`.ag-header-cell[col-id="${col}"] [role="separator"]`)!;
+const pinnedRight = (el: HTMLElement) => cellsOf(el, 'name')[0].getBoundingClientRect().right;
+
+export const AColumnHeldToItsLimitCanBeWidenedFromTheKeyboard: Story = {
+  render: () => <Wide label="Keys"><DataTable<Row> columns={columns} rows={rows} caption="Widen a column from the keyboard" /></Wide>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Keys' });
+    await ready(table);
+    const edge = edgeOf(table, 'entity');
+    await expect(edge.getAttribute('role')).toBe('separator');
+    await expect(edge.getAttribute('aria-label')).toBe('Resize Entity');
+    // It has a focus stop, and a visible focus ring; its target is as large as a control's.
+    edge.focus();
+    await expect(edge).toHaveFocus();
+    await expect(getComputedStyle(edge).outlineStyle).toBe('solid');
+    await expect(Math.round(edge.getBoundingClientRect().width)).toBeGreaterThanOrEqual(24);
+    const start = widthOf(table, 'entity');
+    const pinned = pinnedRight(table);
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() => expect(widthOf(table, 'entity')).toBeGreaterThan(start + 10));
+    const one = widthOf(table, 'entity');
+    await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await waitFor(() => expect(widthOf(table, 'entity')).toBeGreaterThan(one + 50));
+    await expect(edge.getAttribute('aria-valuenow')).toBe(String(Math.round(widthOf(table, 'entity'))));
+    // Widening a column does not move the pinned first column.
+    await expect(pinnedRight(table)).toBe(pinned);
+    // Left narrows it, and it stops at its floor; Home goes there.
+    await userEvent.keyboard('{Home}');
+    await waitFor(() => expect(widthOf(table, 'entity')).toBeLessThan(start));
+    await expect(widthOf(table, 'entity')).toBeGreaterThanOrEqual(Number(edge.getAttribute('aria-valuemin')) - 1);
+    // End, or Enter, fits the longest value: the whole text is shown.
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(cut(longCell(table))).toBe(false));
+    await expect(longCell(table).textContent).toBe(LONG);
+    // Keys on the edge are its own: the focus stays on it, and the column was not sorted.
+    await expect(edge).toHaveFocus();
+    await expect(table.querySelector('[aria-sort="ascending"], [aria-sort="descending"]')).toBeNull();
+  },
+};
+
+export const ATextColumnThatIsNotHeldToItsLimitHasNoKeyboardEdge: Story = {
+  render: () => <Wide label="No edge"><DataTable<Row> columns={columns} rows={rows} caption="Only a held column has the edge" /></Wide>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'No edge' });
+    await ready(table);
+    await expect(table.querySelector('.ag-header-cell[col-id="note"] [role="separator"]')).toBeNull();
+    await expect(table.querySelector('.ag-header-cell[col-id="amount"] [role="separator"]')).toBeNull();
+  },
+};
+
+/** A drag by touch on the grid's own edge, as a finger makes it. */
+const touchDrag = async (target: HTMLElement, by: number) => {
+  const box = target.getBoundingClientRect();
+  const x = box.left + box.width / 2; const y = box.top + box.height / 2;
+  const point = (px: number) => new Touch({ identifier: 1, target, clientX: px, clientY: y, pageX: px, pageY: y, screenX: px, screenY: y });
+  const send = (type: string, px: number, on: EventTarget) => on.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [point(px)], targetTouches: type === 'touchend' ? [] : [point(px)], changedTouches: [point(px)] }));
+  send('touchstart', x, target);
+  for (let i = 1; i <= 5; i += 1) { send('touchmove', x + (by * i) / 5, target); await new Promise((r) => requestAnimationFrame(r)); }
+  send('touchend', x + by, target);
+};
+
+export const TheGridsEdgeIsAControlSizedTargetAndWorksByTouchDrag: Story = {
+  render: () => <Wide label="Touch"><DataTable<Row> columns={columns} rows={rows} caption="Widen a column by touch" /></Wide>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Touch' });
+    await ready(table);
+    const handle = table.querySelector<HTMLElement>('.ag-header-cell[col-id="entity"] .ag-header-cell-resize')!;
+    await expect(Math.round(handle.getBoundingClientRect().width)).toBeGreaterThanOrEqual(24);
+    const start = widthOf(table, 'entity');
+    const pinned = pinnedRight(table);
+    await touchDrag(handle, 120);
+    await waitFor(() => expect(widthOf(table, 'entity')).toBeGreaterThan(start + 60));
+    await expect(pinnedRight(table)).toBe(pinned);
+  },
+};
+
+export const ADoubleClickOnTheEdgeFitsTheLongestValue: Story = {
+  render: () => <Wide label="Fit"><DataTable<Row> columns={columns} rows={rows} caption="Fit a column to its longest value" /></Wide>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Fit' });
+    await ready(table);
+    await expect(cut(longCell(table))).toBe(true);
+    const handle = table.querySelector<HTMLElement>('.ag-header-cell[col-id="entity"] .ag-header-cell-resize')!;
+    await userEvent.dblClick(handle);
+    await waitFor(() => expect(cut(longCell(table))).toBe(false));
+  },
+};

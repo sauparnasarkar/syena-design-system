@@ -166,3 +166,22 @@
   overflow-wrap: anywhere;
   pointer-events: none;
 }
+
+/* The keyboard's edge of a column held to its limit: at the column's end, as tall as the header, as wide as a control's target; the pointer goes through it to the grid's own edge. */
+.resizeEdge {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: var(--syn-layout-target-min);
+  pointer-events: none;
+}
+
+.resizeEdge:focus-visible {
+  outline: var(--syn-layout-focus-ring-width) solid var(--syn-color-focus-ring);
+  outline-offset: calc(-1 * var(--syn-layout-focus-ring-width));
+}
+
+/* The grid's own edge is the size of a control's target, so a pointer or a finger can take it; the line it draws stays at the column's end. */
+.wrap :global(.ag-header-cell-resize) {
+  width: var(--syn-layout-target-min);
+}
