@@ -1,5 +1,5 @@
 import type { ColDef, GridApi, ICellRendererParams, IHeaderParams } from 'ag-grid-community';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { gridRowHeight, type GridDensity } from '../../grid/params';
 import { numericColumn, ThemedGrid } from '../../grid/ThemedGrid';
 import { ValuesFilter } from '../../grid/ValuesFilter';
@@ -173,12 +173,16 @@ function ResizeEdge({ api, column, name, floor, fit, step }: Pick<IHeaderParams,
     listener();
     return () => column.removeEventListener('widthChanged', listener);
   }, [column]);
-  const set = (next: number) => { api.setColumnWidths([{ key: column.getColId(), newWidth: Math.round(Math.min(fit, Math.max(floor, next))) }]); };
+  const set = (next: number, widening = false) => {
+    // Widening never narrows: a column already wider than the longest value (the grid's own sizing, or a drag) is left where it is.
+    const target = Math.min(fit, Math.max(floor, next));
+    api.setColumnWidths([{ key: column.getColId(), newWidth: Math.round(widening ? Math.max(width, target) : target) }]);
+  };
   const onKeyDown = (event: React.KeyboardEvent) => {
     const by = event.shiftKey ? step * 5 : step;
     const keys: Record<string, number> = { ArrowRight: by, ArrowLeft: -by };
     const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
-    if (event.key in keys) set(width + (rtl ? -keys[event.key] : keys[event.key]));
+    if (event.key in keys) { const delta = rtl ? -keys[event.key] : keys[event.key]; set(width + delta, delta > 0); }
     else if (event.key === 'Home') set(floor);
     else if (event.key === 'End' || event.key === 'Enter') set(fit);
     else return;
@@ -293,7 +297,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     return () => { live = false; };
   }, [faceKey]);
 
-  const columnDefs = useMemo<{ defs: ColDef<Row>[]; scrolls: boolean; widenable: boolean } | null>(() => {
+  const columnDefs = useMemo<{ defs: ColDef<Row>[]; scrolls: boolean } | null>(() => {
     if (!t || width === 0 || !fontsReady) return null;
     const pad = 2 * toPx(t['space-4']);
     const sortIcon = toPx(t['icon-small']) + toPx(t['space-2']);
@@ -410,7 +414,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
         ...(wraps ? { wrapText: true, autoHeight: true, cellRenderer: WrappedText, cellStyle: { lineHeight: 'var(--syn-type-text-sm-line)', paddingBlock: labelPadding } } : {}),
       };
     });
-    return { defs, scrolls: total > width, widenable: info.some((x) => x.natural > x.whole) };
+    return { defs, scrolls: total > width };
   }, [columns, rows, t, width, fontsReady, filterable, rememberOpener, host, density, overflow]);
 
   // Row heights follow the wrapped labels, so they are measured again whenever the columns change width,
@@ -492,7 +496,8 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
 
   // A value that is cut off is shown whole, for a sighted reader, on hover and on keyboard focus, and on a tap on a touch screen (the first tap shows it and does not open the row; a second tap on the
   // same cell goes on to the row as usual). It is drawn for the eye only: the cell keeps its whole text for a screen reader, since the cut is CSS, so nothing is added to be read twice.
-  const [peek, setPeek] = useState<{ text: string; cell: HTMLElement; left: number; top?: number; bottom?: number } | null>(null);
+  const [peek, setPeek] = useState<{ text: string; cell: HTMLElement } | null>(null);
+  const peekBox = useRef<HTMLDivElement>(null);
   const gridArea = useRef<HTMLDivElement>(null);
   const peeking = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -502,13 +507,9 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       const cell = target instanceof Element ? target.closest<HTMLElement>('.ag-cell') : null;
       return cell && cell.scrollWidth > cell.clientWidth + 1 ? cell : null;
     };
-    // Under the cell, or over it where there is little room below; and in from the edge where the cell is near the end of the view.
     const show = (cell: HTMLElement) => {
-      const box = cell.getBoundingClientRect();
       peeking.current = cell;
-      const roomBelow = window.innerHeight - box.bottom;
-      const left = Math.max(0, Math.min(box.left, window.innerWidth - Math.min(window.innerWidth, 320)));
-      setPeek({ text: cell.textContent ?? '', cell, left, ...(roomBelow < 120 && box.top > roomBelow ? { bottom: window.innerHeight - box.top } : { top: box.bottom }) });
+      setPeek({ text: cell.textContent ?? '', cell });
     };
     const hide = () => { peeking.current = null; setPeek(null); };
     // A touch is followed by mouse events and a focus that its tap causes, which are not the reader hovering or tabbing: they must not show the peek before the tap's own click is heard.
@@ -528,10 +529,11 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       show(cell);
     };
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') hide(); };
-    area.addEventListener('pointerover', onPointer, true);
-    area.addEventListener('pointerdown', onPointer, true);
+    // Heard on the whole page: a reader who touched the table and then tabs into it from a control outside has used the keyboard.
+    document.addEventListener('pointerover', onPointer, true);
+    document.addEventListener('pointerdown', onPointer, true);
     const onKeyUsed = () => { lastPointer = 'keyboard'; };
-    area.addEventListener('keydown', onKeyUsed, true);
+    document.addEventListener('keydown', onKeyUsed, true);
     area.addEventListener('mouseover', onOver);
     area.addEventListener('mouseleave', hide);
     area.addEventListener('focusin', onFocus);
@@ -540,11 +542,28 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     area.addEventListener('keydown', onKey);
     area.addEventListener('scroll', hide, true);
     return () => {
-      area.removeEventListener('pointerover', onPointer, true); area.removeEventListener('pointerdown', onPointer, true); area.removeEventListener('keydown', onKeyUsed, true);
+      document.removeEventListener('pointerover', onPointer, true); document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKeyUsed, true);
       area.removeEventListener('mouseover', onOver); area.removeEventListener('mouseleave', hide); area.removeEventListener('focusin', onFocus);
       area.removeEventListener('focusout', hide); area.removeEventListener('click', onTap, true); area.removeEventListener('keydown', onKey); area.removeEventListener('scroll', hide, true);
     };
   }, [columnDefs]);
+
+  // The peek is placed once it is drawn, from its own size: under the cell, or over it where that is where it fits, and in from the edge of the view (from the cell's end edge in a right-to-left page).
+  useLayoutEffect(() => {
+    const el = peekBox.current;
+    if (!peek || !el) return;
+    const gap = t ? toPx(t['space-1']) : 4;
+    const box = peek.cell.getBoundingClientRect();
+    const height = el.offsetHeight; const width = el.offsetWidth;
+    const below = window.innerHeight - box.bottom - gap; const above = box.top - gap;
+    let top = box.bottom + gap;
+    if (height > below) top = height <= above ? box.top - gap - height : (below >= above ? window.innerHeight - height : 0);
+    const rtl = getComputedStyle(peek.cell).direction === 'rtl';
+    const left = rtl ? box.right - width : box.left;
+    el.style.top = `${Math.max(0, Math.min(top, window.innerHeight - height))}px`;
+    el.style.left = `${Math.max(0, Math.min(left, window.innerWidth - width))}px`;
+    el.style.visibility = 'visible';
+  }, [peek, t]);
 
   const fits = rows.length <= maxVisibleRows;
   const rowHeight = t ? gridRowHeight(t, toPx, density) : 0;
@@ -559,10 +578,10 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       {columnDefs?.scrolls || widened ? <p className={styles.caption}>Scroll sideways to see every column.</p> : null}
       {columnDefs ? (
         <div ref={gridArea} className={styles.gridArea}>
-        <ThemedGrid<Row> rowData={rows} columnDefs={columnDefs.defs} suppressHorizontalScroll={!columnDefs.scrolls && !columnDefs.widenable} ariaLabelledBy={captionId} ariaLabel={caption} fitRows={fits && rows.length > 0} height={rows.length === 0 ? rowHeight * 5 : rowHeight * (maxVisibleRows + 1)} loading={loading} density={density} onReady={setApi} noRowsOverlayComponent={empty} popupParent={popupHost} onRowSelected={onRowSelected} />
+        <ThemedGrid<Row> rowData={rows} columnDefs={columnDefs.defs} suppressHorizontalScroll={!columnDefs.scrolls && !widened} ariaLabelledBy={captionId} ariaLabel={caption} fitRows={fits && rows.length > 0} height={rows.length === 0 ? rowHeight * 5 : rowHeight * (maxVisibleRows + 1)} loading={loading} density={density} onReady={setApi} noRowsOverlayComponent={empty} popupParent={popupHost} onRowSelected={onRowSelected} />
         </div>
       ) : null}
-      {peek ? <div aria-hidden="true" className={styles.peek} style={{ insetInlineStart: peek.left, top: peek.top, bottom: peek.bottom, maxWidth: `calc(100vw - ${peek.left}px - var(--syn-space-2))` }}>{peek.text}</div> : null}
+      {peek ? <div ref={peekBox} aria-hidden="true" className={styles.peek}>{peek.text}</div> : null}
       {/* Escape in an open filter closes the filter and goes no further: it must not also close a dialog the table is in. */}
       {filterable ? <div ref={setPopupHost} role="presentation" className={styles.popupHost} /> : null}
       {rows.length === 0 && emptyAction ? <div className={styles.action}><Button size="small" onClick={emptyAction.onClick}>{emptyAction.label}</Button></div> : null}

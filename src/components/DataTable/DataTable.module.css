@@ -156,6 +156,11 @@
   z-index: var(--syn-layer-overlay);
   box-sizing: border-box;
   width: max-content;
+  max-width: min(calc(var(--syn-layout-field-min) * 1.5), calc(100vw - 2 * var(--syn-space-2)));
+  max-height: calc(100vh - 2 * var(--syn-space-2));
+  overflow-y: auto;
+  /* Placed from its own size once it is drawn (see the table's layout effect): hidden until then. */
+  visibility: hidden;
   padding: var(--syn-space-1) var(--syn-space-2);
   border-radius: var(--syn-radius-control);
   background: var(--syn-color-surface-inverse);

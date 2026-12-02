@@ -404,3 +404,87 @@ export const ThePeekStaysInViewForACellNearTheBottomOfTheScreen: Story = {
     await expect(peek.bottom).toBeLessThanOrEqual(box.top + 1);
   },
 };
+
+export const AnyColumnDraggedWiderThanTheRoomMakesTheTableScroll: Story = {
+  render: () => <section aria-label="Plain widen" style={{ width: '40rem', padding: 'var(--syn-space-4)' }}><DataTable<Row> columns={columns} rows={MultiWord} caption="No column here is held to a limit" /></section>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Plain widen' });
+    await ready(table);
+    await expect(table.querySelector('[role="separator"]')).toBeNull();
+    const handle = table.querySelector<HTMLElement>('.ag-header-cell[col-id="note"] .ag-header-cell-resize')!;
+    await touchDrag(handle, 600);
+    await waitFor(() => expect(within(table.parentElement!).getByText('Scroll sideways to see every column.')).toBeInTheDocument());
+    const viewport = table.querySelector<HTMLElement>('.ag-body-horizontal-scroll-viewport')!;
+    await expect(getComputedStyle(viewport).overflowX).not.toBe('hidden');
+  },
+};
+
+const HUGE = Array.from({ length: 120 }, (_, i) => `word${i} of a very long value`).join(' ');
+export const AVeryLongValueIsPlacedWhollyInViewOrHeldToItAndScrolls: Story = {
+  render: () => <Room label="Huge"><DataTable<Row> columns={columns} rows={[{ ...rows[0], entity: HUGE }, rows[1]]} caption="A value far longer than the screen" /></Room>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Huge' });
+    await ready(table);
+    await userEvent.hover(cellsOf(table, 'entity').find((c) => c.textContent === HUGE)!);
+    await waitFor(() => expect(peekOf(table)).not.toBeNull());
+    const box = peekOf(table)!.getBoundingClientRect();
+    await expect(box.top).toBeGreaterThanOrEqual(0);
+    await expect(box.bottom).toBeLessThanOrEqual(window.innerHeight + 1);
+    await expect(box.left).toBeGreaterThanOrEqual(0);
+    await expect(box.right).toBeLessThanOrEqual(window.innerWidth + 1);
+  },
+};
+
+export const InARightToLeftPageThePeekStaysBesideItsCell: Story = {
+  render: () => <div dir="rtl"><Room label="RTL"><DataTable<Row> columns={columns} rows={rows} caption="A right-to-left page" /></Room></div>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'RTL' });
+    await ready(table);
+    const cell = longCell(table);
+    await userEvent.hover(cell);
+    await waitFor(() => expect(peekOf(table)).not.toBeNull());
+    const box = peekOf(table)!.getBoundingClientRect(); const c = cell.getBoundingClientRect();
+    await expect(box.left).toBeGreaterThanOrEqual(0);
+    await expect(box.right).toBeLessThanOrEqual(window.innerWidth + 1);
+    // Aligned to the cell's own start edge as the cell is laid out (the grid keeps its left-to-right layout in a right-to-left page): by physical edge, not by the page's direction.
+    await expect(Math.abs(box.left - c.left) <= 2 || box.right >= window.innerWidth - 1).toBe(true);
+  },
+};
+
+export const WideningFromTheKeyboardNeverNarrowsAColumn: Story = {
+  render: () => <Wide label="Never narrows"><DataTable<Row> columns={columns} rows={rows} caption="A column already wider than its longest value" /></Wide>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Never narrows' });
+    await ready(table);
+    const handle = table.querySelector<HTMLElement>('.ag-header-cell[col-id="entity"] .ag-header-cell-resize')!;
+    await touchDrag(handle, 900);
+    const wide = () => widthOf(table, 'entity');
+    await waitFor(() => expect(wide()).toBeGreaterThan(1000));
+    const before = wide();
+    const edge = edgeOf(table, 'entity');
+    edge.focus();
+    await userEvent.keyboard('{ArrowRight}{Shift>}{ArrowRight}{/Shift}');
+    await new Promise((r) => setTimeout(r, 200));
+    await expect(wide()).toBeGreaterThanOrEqual(before - 1);
+  },
+};
+
+export const KeyboardFocusAfterATouchStillShowsThePeek: Story = {
+  render: () => (
+    <div>
+      <button type="button">A control before the table</button>
+      <Room label="After touch"><DataTable<Row> columns={columns} rows={rows} caption="Tab into the table after a touch" /></Room>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'After touch' });
+    await ready(table);
+    // A touch elsewhere; then the reader goes by the keyboard from a control outside the table.
+    longCell(table).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    const before = within(canvasElement).getByRole('button', { name: 'A control before the table' });
+    before.focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    longCell(table).focus();
+    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG));
+  },
+};
