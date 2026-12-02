@@ -1,8 +1,5 @@
 .link {
   display: inline;
-  /* The link holds its own position so its visually-hidden "(opens in a new tab)" text (position: absolute, below) is placed against it. Without this its containing
-     block is whichever ancestor is positioned, outside any scrolling box that is not, and the text escapes that box's clip and widens the page. */
-  position: relative;
   color: var(--syn-color-text-link);
   text-decoration: underline;
   text-decoration-thickness: var(--syn-layout-border-hairline);
@@ -20,7 +17,10 @@
 }
 
 .hidden {
-  position: absolute;
+  /* Fixed, not absolute: an absolute box is placed against the nearest positioned ancestor, which for a scrolling box that is not positioned lies outside the box, so the text
+     escaped the box's clip and widened the page. A fixed box adds nothing to a scrollable area, whatever the box around the link. The link itself stays unpositioned, so it
+     cannot paint over a sticky element (a table's first column) that sits earlier in the page. */
+  position: fixed;
   width: var(--syn-layout-border-hairline);
   height: var(--syn-layout-border-hairline);
   overflow: hidden;

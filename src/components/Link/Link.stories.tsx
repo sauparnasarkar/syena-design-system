@@ -31,22 +31,22 @@ export const KeepsCallerRel: Story = {
   },
 };
 
-/** The hidden "(opens in a new tab)" text is placed against the link itself, so a scrolling box that is not positioned still clips it: it never reaches past the box to widen the page. */
+/** The hidden "(opens in a new tab)" text adds nothing to the page's scrollable width, even for a link far past the window's edge in a scrolling box that is not positioned. */
 export const ExternalInUnpositionedScrollBox: Story = {
   args: { href: 'https://example.org/data', target: '_blank', children: 'Open the dataset' },
   decorators: [
     (Story) => (
       <div style={{ width: 160, overflowX: 'auto', border: '1px solid currentColor' }}>
-        <div style={{ width: 480, paddingInlineStart: 300 }}><Story /></div>
+        <div style={{ paddingInlineStart: 'calc(100vw + 200px)' }}><Story /></div>
       </div>
     ),
   ],
   play: async ({ canvasElement }) => {
     const link = within(canvasElement).getByRole('link', { name: 'Open the dataset (opens in a new tab)' });
-    const hidden = link.querySelector('span') as HTMLElement;
-    await expect(getComputedStyle(link).position).toBe('relative');
-    await expect(hidden.offsetParent).toBe(link);
-    await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth);
+    const root = canvasElement.ownerDocument.documentElement;
+    await expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+    // The link is left unpositioned, so it cannot paint over a sticky element earlier in the page.
+    await expect(getComputedStyle(link).position).toBe('static');
   },
 };
 

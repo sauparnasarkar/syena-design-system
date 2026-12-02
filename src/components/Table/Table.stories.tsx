@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
+import { Link } from '../Link/Link';
 import { Table, type TableColumn } from './Table';
 
 type Row = { indicator: string; y1990: number; y2000: number; y2010: number; y2024: number; change: string };
@@ -136,6 +137,29 @@ export const NarrowKeepsTheFirstColumnAndScrollsInsideItsRegion: Story = {
     region.scrollLeft = 200;
     await expect(Math.abs(first.getBoundingClientRect().left - before)).toBeLessThanOrEqual(1);
     await expect(getComputedStyle(first).position).toBe('sticky');
+    region.scrollLeft = 0;
+  },
+};
+
+/** A link in a later column slides under the sticky first column as the table scrolls, and never paints over it or takes its clicks. */
+export const ALinkScrollsUnderTheStickyFirstColumn: Story = {
+  args: {
+    columns: [...columns.slice(0, 5), { key: 'change', header: 'Source', render: (row: Row) => <Link href="https://example.org/data" target="_blank">{row.indicator} data</Link> }],
+  },
+  decorators: [(Story) => <div style={{ width: 'min(100%, 20rem)', padding: 'var(--syn-space-3)' }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const region = canvas.getByRole('region', { name: /Indicators/ });
+    const first = canvas.getByRole('rowheader', { name: 'Total CO₂ emissions' });
+    const link = canvas.getAllByRole('link')[0];
+    // Scroll until the link lies under the first column, then ask what is on top at a point they share.
+    region.scrollLeft = link.getBoundingClientRect().left - first.getBoundingClientRect().left - 10 + region.scrollLeft;
+    const head = first.getBoundingClientRect();
+    const linkBox = link.getBoundingClientRect();
+    const x = Math.max(head.left, linkBox.left) + 4;
+    await expect(x).toBeLessThan(Math.min(head.right, linkBox.right));
+    const y = head.top + head.height / 2;
+    await expect(canvasElement.ownerDocument.elementFromPoint(x, y)?.closest('th')).toBe(first);
     region.scrollLeft = 0;
   },
 };
