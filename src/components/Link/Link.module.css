@@ -1,5 +1,8 @@
 .link {
   display: inline;
+  /* The link holds its own position so its visually-hidden "(opens in a new tab)" text (position: absolute, below) is placed against it. Without this its containing
+     block is whichever ancestor is positioned, outside any scrolling box that is not, and the text escapes that box's clip and widens the page. */
+  position: relative;
   color: var(--syn-color-text-link);
   text-decoration: underline;
   text-decoration-thickness: var(--syn-layout-border-hairline);
