@@ -578,7 +578,12 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const box = peek.cell.getBoundingClientRect();
-        if (!peek.cell.isConnected || box.bottom < 0 || box.top > window.innerHeight) { peeking.current = null; setPeek(null); return; }
+        // The cell must still be in view of the page and inside the grid's own clip: a grid scrolled sideways, or a smaller container, can put it out of sight while the page still shows its place.
+        const clip = peek.cell.closest<HTMLElement>('.ag-center-cols-viewport, .ag-pinned-left-cols-container, .ag-pinned-right-cols-container, .ag-root-wrapper')?.getBoundingClientRect();
+        const pinned = peek.cell.closest('.ag-pinned-left-cols-container, .ag-pinned-right-cols-container') !== null;
+        const grid = peek.cell.closest<HTMLElement>('.ag-root-wrapper')?.getBoundingClientRect();
+        const outside = (r: DOMRect | undefined, sideways: boolean) => !!r && (box.bottom <= r.top || box.top >= r.bottom || (sideways && (box.right <= r.left || box.left >= r.right)));
+        if (!peek.cell.isConnected || box.bottom < 0 || box.top > window.innerHeight || box.right < 0 || box.left > window.innerWidth || outside(clip, !pinned) || outside(grid, true)) { peeking.current = null; setPeek(null); return; }
         placePeek();
       });
     };
