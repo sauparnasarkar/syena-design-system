@@ -1,4 +1,5 @@
 import { useId, useImperativeHandle, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { useShell } from '../AppShell/ShellContext';
 import { Button } from '../Button/Button';
 import controls from '../controls.module.css';
 import styles from './PromptBar.module.css';
@@ -35,6 +36,9 @@ export const MAX_LINES = 6;
 export function PromptBar({ value, onChange, onSubmit, onStop, variant = 'default', pinned, loading, disabled, ariaLabel, placeholder, hint, aboveContent, belowContent, ref }: PromptBarProps) {
   const own = useRef<HTMLTextAreaElement>(null);
   const hintId = useId();
+  const shell = useShell();
+  // Pinned, the bar sits above the source strip when the shell has one, and above the home bar when it has not.
+  const lift = shell?.stripHeight ?? 0;
   useImperativeHandle(ref, () => own.current as HTMLTextAreaElement);
 
   // Grow with the content up to the limit set in CSS (max-height), then scroll.
@@ -51,7 +55,7 @@ export function PromptBar({ value, onChange, onSubmit, onStop, variant = 'defaul
   };
 
   return (
-    <div className={[styles.bar, variant === 'default' ? styles.card : '', pinned ? styles.pinned : ''].filter(Boolean).join(' ')} {...(pinned ? { 'data-syn-sticky': 'bottom' } : {})}>
+    <div className={[styles.bar, variant === 'default' ? styles.card : '', pinned ? styles.pinned : '', pinned && lift === 0 ? styles.pinnedFree : ''].filter(Boolean).join(' ')} {...(pinned ? { 'data-syn-sticky': 'bottom', style: { bottom: lift, marginBlockEnd: lift } } : {})}>
       {aboveContent ? <div className={styles.above}>{aboveContent}</div> : null}
       <div className={styles.row}>
         <textarea

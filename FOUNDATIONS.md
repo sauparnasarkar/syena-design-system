@@ -1733,9 +1733,23 @@ with named values; there are no colour-named variants.
   `belowContent`, and `ref` for the textarea.
 - **Anatomy.** A multi-line field that grows to a maximum of six lines, a submit button, and
   slots above (suggestions) and below (hint text). *Pinned* sticks it to the bottom of the
-  canvas above the strip.
+  canvas above the strip: the strip tells the shell how tall it is (a full line, the phone's tab or
+  its open panel, home-bar inset included), and the pinned bar rises by exactly that, so it is
+  never beneath the strip and the inset is not counted twice. A pinned bar has a solid
+  background (`surface-base` when plain) so the page does not show through it; with no strip it
+  sits on the bottom edge and its background runs under the home bar. The shell's keyboard
+  clearance counts how far each bottom-pinned bar reaches up from the edge, so bars stacked on one
+  another count together.
+- **Limit on short screens.** The strip's open panel can take up to half the view. On a screen
+  under about 300 px tall (a phone turned sideways with the on-screen keyboard up), a pinned
+  prompt of several lines with the panel open does not fit above it: the upper part of the field
+  can be covered. This is accepted, with two guarantees. The panel's close control is always on
+  screen, and closing the panel brings the whole field back; and the line being typed stays in
+  view while the panel is closed. A pinned bar is never moved out of the pinned bars to avoid
+  the case, since a field that scrolls away from under a caret is worse than one that is
+  briefly covered.
 - **States.** Empty, filled, focused, loading (submit replaced by a stop control), disabled.
-- **Tokens.** `surface-raised`, `border-emphasis`, `radius-card`, `elevation-2` when
+- **Tokens.** `surface-raised`, `surface-base`, `border-emphasis`, `radius-card`, `elevation-2` when
   pinned, `text-md`.
 - **Accessibility.** A labelled textarea; `Enter` submits and `Shift+Enter` inserts a newline;
   the hint is associated with `aria-describedby`; loading is announced.

@@ -31,8 +31,26 @@ export function BackToTop({ targetId, avoidSelector }: BackToTopProps) {
     window.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     const resized = new ResizeObserver(update);
-    document.querySelectorAll('[data-syn-sticky="bottom"]').forEach((el) => resized.observe(el));
-    return () => { window.removeEventListener('scroll', update); window.removeEventListener('resize', update); resized.disconnect(); };
+    // What the button must keep clear of: each pinned bar, for its size and its own style (a prompt bar rising as the strip beneath it grows moves without changing size), and the element it was
+    // told to avoid, for its size. The page is watched only for the attribute that marks a pinned bar being set, changed or removed, and for nodes added that are, or hold, a bar or the avoided
+    // element (a grid or a chart changes the page's markup and styles constantly, and none of that is of interest). Changes are folded into one update per frame.
+    const bars = '[data-syn-sticky="bottom"]';
+    const wanted = avoidSelector ? `${bars}, ${avoidSelector}` : bars;
+    let frame = 0;
+    const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; update(); }); };
+    const moved = new MutationObserver(later);
+    const watch = () => {
+      document.querySelectorAll(bars).forEach((el) => { resized.observe(el, { box: 'border-box' }); moved.observe(el, { attributes: true, attributeFilter: ['style'] }); });
+      const avoid = avoidSelector ? document.querySelector(avoidSelector) : null;
+      if (avoid) resized.observe(avoid, { box: 'border-box' });
+    };
+    const marks = new MutationObserver((records) => {
+      const relevant = records.some((r) => r.type === 'attributes' || [...r.addedNodes].some((n) => n instanceof Element && (n.matches(wanted) || n.querySelector(wanted) !== null)));
+      if (relevant) { watch(); later(); }
+    });
+    watch();
+    marks.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-syn-sticky'] });
+    return () => { window.removeEventListener('scroll', update); window.removeEventListener('resize', update); resized.disconnect(); moved.disconnect(); marks.disconnect(); if (frame) cancelAnimationFrame(frame); };
   }, [avoidSelector]);
 
   if (!visible) return null;

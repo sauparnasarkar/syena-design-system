@@ -54,6 +54,7 @@ export function AppShell({ rail, topBar, analysisBar, strip, children, footer, n
   const short = useShortScreen() && !compact;
   const [ownNav, setOwnNav] = useState(false);
   const [ownControls, setOwnControls] = useState(false);
+  const [stripHeight, setStripHeight] = useState(0);
   const navOpen = navigationOpen ?? ownNav;
   const ctrlOpen = controlsOpen ?? ownControls;
   // A control reached by the keyboard is scrolled into view by the browser, which does not know about the shell's pinned bars: it can come to rest under the strip at the bottom or the
@@ -84,7 +85,9 @@ export function AppShell({ rail, topBar, analysisBar, strip, children, footer, n
     controlsOpen: ctrlOpen,
     setNavigationOpen: (open: boolean) => { setOwnNav(open); onNavigationOpenChange?.(open); },
     setControlsOpen: (open: boolean) => { setOwnControls(open); onControlsOpenChange?.(open); },
-  }), [compact, navOpen, ctrlOpen, onNavigationOpenChange, onControlsOpenChange]);
+    stripHeight,
+    setStripHeight,
+  }), [compact, navOpen, ctrlOpen, stripHeight, onNavigationOpenChange, onControlsOpenChange]);
 
   return (
     <ShellContext.Provider value={state}>

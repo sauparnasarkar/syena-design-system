@@ -41,6 +41,8 @@ export function SourceStrip({ summary, compactSummary = 'Sources', sources, defi
   const panel = useId();
   const set = (next: boolean) => { setOwn(next); onOpenChange?.(next); };
   const strip = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const publish = useShell()?.setStripHeight;
   const [tuckedState, setTucked] = useState(false);
   const anchor = useRef(0);
   // Only a phone tucks it, and never while its panel is open.
@@ -61,6 +63,16 @@ export function SourceStrip({ summary, compactSummary = 'Sources', sources, defi
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, [phone, isOpen]);
+  // The strip floats over the bottom of the view and holds no room, so it tells the shell how tall it is: a bar pinned to the bottom sits above it instead of beneath it.
+  useEffect(() => {
+    const el = body.current;
+    if (!el || !publish) return undefined;
+    const measure = () => publish(Math.ceil(el.getBoundingClientRect().height));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el, { box: 'border-box' });
+    return () => { watch.disconnect(); publish(0); };
+  }, [publish]);
   // Escape closes the panel while focus is inside the strip.
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -72,7 +84,7 @@ export function SourceStrip({ summary, compactSummary = 'Sources', sources, defi
   }, [isOpen]);
   return (
     <aside ref={strip} aria-label="Sources and methodology" className={styles.strip}>
-      <div className={[styles.body, tucked ? styles.tucked : ''].filter(Boolean).join(' ')} data-syn-sticky="bottom">
+      <div ref={body} className={[styles.body, tucked ? styles.tucked : ''].filter(Boolean).join(' ')} data-syn-sticky="bottom">
       {tucked ? (
         <button type="button" className={styles.tab} aria-label="Show sources and methodology" onClick={() => { anchor.current = window.scrollY; setTucked(false); }}>{compactSummary}</button>
       ) : null}
