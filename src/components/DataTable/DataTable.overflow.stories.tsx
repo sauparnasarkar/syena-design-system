@@ -591,9 +591,12 @@ export const ATapWhoseClickIsAPlainMouseEventStillShowsTheValueFirst: Story = {
     cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG), { timeout: 4000 });
     await expect(args.onRowSelected).not.toHaveBeenCalled();
-    // The second tap goes on to the row.
+    // The second tap, sent the same way, puts the value away and goes on to the row.
     cell.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
-    await userEvent.click(cell);
+    cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    cell.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await waitFor(() => expect(peekOf(table)).toBeNull());
     await waitFor(() => expect(args.onRowSelected).toHaveBeenCalled());
   },
 };
