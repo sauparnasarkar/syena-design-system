@@ -17,9 +17,13 @@
 }
 
 .hidden {
-  position: absolute;
+  /* In the flow, not positioned: a positioned box is placed against whichever ancestor happens to be its containing block (a positioned one, or a transformed one), which can lie
+     outside a scrolling box around the link, so the text escaped the box's clip and widened the page. A box in the flow is clipped by every box around the link, and being
+     unpositioned it cannot paint over a sticky element earlier in the page. One hairline wide and pulled back by the same, it takes up no room. */
+  display: inline-block;
   width: var(--syn-layout-border-hairline);
   height: var(--syn-layout-border-hairline);
+  margin-inline-end: calc(-1 * var(--syn-layout-border-hairline));
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
