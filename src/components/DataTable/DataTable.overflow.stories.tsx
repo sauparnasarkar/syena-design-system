@@ -574,3 +574,26 @@ export const AScrollingContainerThatClipsTheCellPutsAwayItsPeek: Story = {
     box.scrollTop = 0;
   },
 };
+
+/** Safari on a phone sends the click of a tap as a plain mouse event (no pointer type): the tap is known by the touch that went down just before it. */
+export const ATapWhoseClickIsAPlainMouseEventStillShowsTheValueFirst: Story = {
+  args: { onRowSelected: fn() },
+  render: (args) => <Room label="Plain click"><DataTable<Row> columns={columns} rows={rows} caption="A tap as Safari on a phone sends it" onRowSelected={args.onRowSelected} /></Room>,
+  play: async ({ canvasElement, args }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Plain click' });
+    await ready(table);
+    const cell = longCell(table);
+    cell.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' }));
+    cell.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    cell.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    cell.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG), { timeout: 4000 });
+    await expect(args.onRowSelected).not.toHaveBeenCalled();
+    // The second tap goes on to the row.
+    cell.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    await userEvent.click(cell);
+    await waitFor(() => expect(args.onRowSelected).toHaveBeenCalled());
+  },
+};

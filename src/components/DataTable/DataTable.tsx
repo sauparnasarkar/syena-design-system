@@ -519,11 +519,13 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     // A touch is followed by mouse events and a focus that its tap causes, which are not the reader hovering or tabbing: they must not show the peek before the tap's own click is heard.
     let lastPointer = 'mouse';
     const onPointer = (event: PointerEvent) => { lastPointer = event.pointerType; };
+    const onTouch = () => { lastPointer = 'touch'; };
     const onOver = (event: MouseEvent) => { if (lastPointer === 'touch') return; const cell = cutCell(event.target); if (cell) show(cell, 'pointer'); else hideIf('pointer'); };
     const onFocus = (event: FocusEvent) => { if (lastPointer === 'touch') return; const cell = cutCell(event.target); if (cell) show(cell, 'focus'); else hideIf('focus'); };
     // A tap: the peek is shown on the first tap on a cut cell and that tap goes no further; the next tap on the same cell is the reader's tap on the row.
     const onTap = (event: MouseEvent) => {
-      if ((event as PointerEvent).pointerType !== 'touch') return;
+      // A tap is known by the pointer that went down just before it: some browsers (Safari on a phone) send the click as a plain mouse event, with no pointer type of its own.
+      if (lastPointer !== 'touch' && (event as PointerEvent).pointerType !== 'touch') return;
       const cell = cutCell(event.target);
       if (!cell) { hide(); return; }
       // Decided here, not in the state's updater: whether the tap goes on to the row must be known before the event moves on.
@@ -534,6 +536,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     };
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') hide(); };
     // Heard on the whole page: a reader who touched the table and then tabs into it from a control outside has used the keyboard.
+    document.addEventListener('touchstart', onTouch, true);
     document.addEventListener('pointerover', onPointer, true);
     document.addEventListener('pointerdown', onPointer, true);
     const onKeyUsed = () => { lastPointer = 'keyboard'; };
@@ -547,7 +550,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     area.addEventListener('click', onTap, true);
     area.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('pointerover', onPointer, true); document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKeyUsed, true);
+      document.removeEventListener('touchstart', onTouch, true); document.removeEventListener('pointerover', onPointer, true); document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKeyUsed, true);
       area.removeEventListener('mouseover', onOver); area.removeEventListener('mouseleave', onLeave); area.removeEventListener('focusin', onFocus);
       area.removeEventListener('focusout', onBlur); area.removeEventListener('click', onTap, true); area.removeEventListener('keydown', onKey); 
     };
