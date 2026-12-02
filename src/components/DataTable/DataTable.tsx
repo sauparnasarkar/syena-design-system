@@ -546,31 +546,45 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     area.addEventListener('focusout', onBlur);
     area.addEventListener('click', onTap, true);
     area.addEventListener('keydown', onKey);
-    // A scroll of the grid or of the page moves the cell from under the peek, which is fixed to the view: it is put away.
-    document.addEventListener('scroll', hide, true);
     return () => {
       document.removeEventListener('pointerover', onPointer, true); document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKeyUsed, true);
       area.removeEventListener('mouseover', onOver); area.removeEventListener('mouseleave', onLeave); area.removeEventListener('focusin', onFocus);
-      area.removeEventListener('focusout', onBlur); area.removeEventListener('click', onTap, true); area.removeEventListener('keydown', onKey); document.removeEventListener('scroll', hide, true);
+      area.removeEventListener('focusout', onBlur); area.removeEventListener('click', onTap, true); area.removeEventListener('keydown', onKey); 
     };
   }, [columnDefs]);
 
-  // The peek is placed once it is drawn, from its own size: under the cell, or over it where that is where it fits, and in from the edge of the view (from the cell's end edge in a right-to-left page).
-  useLayoutEffect(() => {
-    const el = peekBox.current;
-    if (!peek || !el) return;
+  // The peek is placed from its own size: under the cell, or over it where that is where it fits, and in from the edge of the view (by the cell's own edges: the grid keeps its left-to-right layout in a right-to-left page).
+  const placePeek = useCallback(() => {
+    const el = peekBox.current; const cell = peeking.current;
+    if (!el || !cell) return;
     const gap = t ? toPx(t['space-1']) : 4;
-    const box = peek.cell.getBoundingClientRect();
+    const box = cell.getBoundingClientRect();
     const height = el.offsetHeight; const width = el.offsetWidth;
     const below = window.innerHeight - box.bottom - gap; const above = box.top - gap;
     let top = box.bottom + gap;
     if (height > below) top = height <= above ? box.top - gap - height : (below >= above ? window.innerHeight - height : 0);
-    const rtl = getComputedStyle(peek.cell).direction === 'rtl';
+    const rtl = getComputedStyle(cell).direction === 'rtl';
     const left = rtl ? box.right - width : box.left;
     el.style.top = `${Math.max(0, Math.min(top, window.innerHeight - height))}px`;
     el.style.left = `${Math.max(0, Math.min(left, window.innerWidth - width))}px`;
     el.style.visibility = 'visible';
-  }, [peek, t]);
+  }, [t]);
+  useLayoutEffect(() => { if (peek) placePeek(); }, [peek, placePeek]);
+  // A scroll of the page or of the grid moves the cell from under the peek, which is fixed to the view: the peek follows it, and goes when the cell has left the view.
+  useEffect(() => {
+    if (!peek) return undefined;
+    let frame = 0;
+    const follow = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const box = peek.cell.getBoundingClientRect();
+        if (!peek.cell.isConnected || box.bottom < 0 || box.top > window.innerHeight) { peeking.current = null; setPeek(null); return; }
+        placePeek();
+      });
+    };
+    document.addEventListener('scroll', follow, true);
+    return () => { cancelAnimationFrame(frame); document.removeEventListener('scroll', follow, true); };
+  }, [peek, placePeek]);
 
   const fits = rows.length <= maxVisibleRows;
   const rowHeight = t ? gridRowHeight(t, toPx, density) : 0;

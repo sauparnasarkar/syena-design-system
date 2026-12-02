@@ -534,15 +534,17 @@ export const MovingTheMouseDoesNotPutAwayThePeekOfTheCellTheKeyboardIsOn: Story 
   },
 };
 
-export const ScrollingThePageLeavesNoPeekBehind: Story = {
+export const ScrollingThePageMovesThePeekWithItsCell: Story = {
   render: () => <div style={{ paddingBlockEnd: '120vh' }}><Room label="Scroll"><DataTable<Row> columns={columns} rows={rows} caption="Scroll after hovering" /></Room></div>,
   play: async ({ canvasElement }) => {
     const table = within(canvasElement).getByRole('region', { name: 'Scroll' });
     await ready(table);
-    await userEvent.hover(longCell(table));
+    const cell = longCell(table);
+    await userEvent.hover(cell);
     await waitFor(() => expect(peekOf(table)).not.toBeNull());
-    window.scrollBy(0, 60);
-    await waitFor(() => expect(peekOf(table)).toBeNull());
+    window.scrollBy(0, 40);
+    // The peek is still just under its cell, not left where the cell was.
+    await waitFor(() => expect(Math.abs(peekOf(table)!.getBoundingClientRect().top - cell.getBoundingClientRect().bottom)).toBeLessThan(12));
     window.scrollTo(0, 0);
   },
 };
