@@ -578,12 +578,17 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const box = peek.cell.getBoundingClientRect();
-        // The cell must still be in view of the page and inside the grid's own clip: a grid scrolled sideways, or a smaller container, can put it out of sight while the page still shows its place.
-        const clip = peek.cell.closest<HTMLElement>('.ag-center-cols-viewport, .ag-pinned-left-cols-container, .ag-pinned-right-cols-container, .ag-root-wrapper')?.getBoundingClientRect();
-        const pinned = peek.cell.closest('.ag-pinned-left-cols-container, .ag-pinned-right-cols-container') !== null;
-        const grid = peek.cell.closest<HTMLElement>('.ag-root-wrapper')?.getBoundingClientRect();
-        const outside = (r: DOMRect | undefined, sideways: boolean) => !!r && (box.bottom <= r.top || box.top >= r.bottom || (sideways && (box.right <= r.left || box.left >= r.right)));
-        if (!peek.cell.isConnected || box.bottom < 0 || box.top > window.innerHeight || box.right < 0 || box.left > window.innerWidth || outside(clip, !pinned) || outside(grid, true)) { peeking.current = null; setPeek(null); return; }
+        // The cell must still be seen: inside the page's view and inside every ancestor that clips it (the grid's scrolling area, a scrolling dialog body). Found from the styles, not from the grid's own class names.
+        let region = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+        for (let el = peek.cell.parentElement; el && el !== document.body; el = el.parentElement) {
+          const { overflowX, overflowY } = getComputedStyle(el);
+          if (overflowX === 'visible' && overflowY === 'visible') continue;
+          const r = el.getBoundingClientRect();
+          region = { left: overflowX === 'visible' ? region.left : Math.max(region.left, r.left), right: overflowX === 'visible' ? region.right : Math.min(region.right, r.right), top: overflowY === 'visible' ? region.top : Math.max(region.top, r.top), bottom: overflowY === 'visible' ? region.bottom : Math.min(region.bottom, r.bottom) };
+        }
+        const seen = { left: Math.max(box.left, region.left), right: Math.min(box.right, region.right), top: Math.max(box.top, region.top), bottom: Math.min(box.bottom, region.bottom) };
+        const out = !peek.cell.isConnected || seen.right - seen.left < 1 || seen.bottom - seen.top < 1;
+        if (out) { peeking.current = null; setPeek(null); return; }
         placePeek();
       });
     };

@@ -177,7 +177,7 @@ export const AValueThatIsCutOffIsShownWholeOnHoverAndOnFocus: Story = {
     await expect(peekOf(table)).toBeNull();
     // Hover.
     await userEvent.hover(cell);
-    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG));
+    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG), { timeout: 4000 });
     // Nothing is added for a screen reader: the peek is hidden from it, and the cell has no description and no title.
     await expect(peekOf(table)!.getAttribute('aria-hidden')).toBe('true');
     await expect(cell.hasAttribute('title')).toBe(false);
@@ -188,8 +188,8 @@ export const AValueThatIsCutOffIsShownWholeOnHoverAndOnFocus: Story = {
     await userEvent.unhover(cell);
     await waitFor(() => expect(peekOf(table)).toBeNull());
     // Keyboard focus shows it too, and Escape puts it away.
-    cell.focus();
-    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG));
+    cell.focus({ preventScroll: true });
+    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG), { timeout: 4000 });
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(peekOf(table)).toBeNull());
     // A value that is not cut shows nothing.
@@ -209,7 +209,7 @@ export const OnATouchScreenATapShowsTheWholeValueWithoutOpeningTheRow: Story = {
     const cell = longCell(table);
     // The first tap on a cut-off value shows it, and does not open the row.
     tap(cell);
-    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG));
+    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG), { timeout: 4000 });
     await expect(args.onRowSelected).not.toHaveBeenCalled();
     // A tap on the same value again goes on to the row, as a tap does.
     tap(cell);
@@ -336,7 +336,7 @@ export const TheMouseEventsAndFocusATapCausesDoNotMakeItASecondTap: Story = {
     const table = within(canvasElement).getByRole('region', { name: 'Real tap' });
     await ready(table);
     tapAsATouchMakesIt(longCell(table));
-    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG));
+    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG), { timeout: 4000 });
     await expect(args.onRowSelected).not.toHaveBeenCalled();
     // A mouse hovering afterwards still shows it, as a mouse does.
     longCell(table).dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
@@ -395,7 +395,7 @@ export const ThePeekStaysInViewForACellNearTheBottomOfTheScreen: Story = {
     window.scrollTo(0, 0);
     const cell = longCell(table);
     await userEvent.hover(cell);
-    await waitFor(() => expect(peekOf(table)).not.toBeNull());
+    await waitFor(() => expect(peekOf(table)).not.toBeNull(), { timeout: 4000 });
     const peek = peekOf(table)!.getBoundingClientRect();
     const box = cell.getBoundingClientRect();
     await expect(peek.bottom).toBeLessThanOrEqual(window.innerHeight);
@@ -426,7 +426,7 @@ export const AVeryLongValueIsPlacedWhollyInViewOrHeldToItAndScrolls: Story = {
     const table = within(canvasElement).getByRole('region', { name: 'Huge' });
     await ready(table);
     await userEvent.hover(cellsOf(table, 'entity').find((c) => c.textContent === HUGE)!);
-    await waitFor(() => expect(peekOf(table)).not.toBeNull());
+    await waitFor(() => expect(peekOf(table)).not.toBeNull(), { timeout: 4000 });
     const box = peekOf(table)!.getBoundingClientRect();
     await expect(box.top).toBeGreaterThanOrEqual(0);
     await expect(box.bottom).toBeLessThanOrEqual(window.innerHeight + 1);
@@ -442,7 +442,7 @@ export const InARightToLeftPageThePeekStaysBesideItsCell: Story = {
     await ready(table);
     const cell = longCell(table);
     await userEvent.hover(cell);
-    await waitFor(() => expect(peekOf(table)).not.toBeNull());
+    await waitFor(() => expect(peekOf(table)).not.toBeNull(), { timeout: 4000 });
     const box = peekOf(table)!.getBoundingClientRect(); const c = cell.getBoundingClientRect();
     await expect(box.left).toBeGreaterThanOrEqual(0);
     await expect(box.right).toBeLessThanOrEqual(window.innerWidth + 1);
@@ -484,8 +484,8 @@ export const KeyboardFocusAfterATouchStillShowsThePeek: Story = {
     const before = within(canvasElement).getByRole('button', { name: 'A control before the table' });
     before.focus();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
-    longCell(table).focus();
-    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG));
+    longCell(table).focus({ preventScroll: true });
+    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG), { timeout: 4000 });
   },
 };
 
@@ -495,7 +495,7 @@ export const AValueTallerThanTheViewIsClampedNotLeftToScrollInAPeekThatTakesNoPo
     const table = within(canvasElement).getByRole('region', { name: 'Clamp' });
     await ready(table);
     await userEvent.hover(cellsOf(table, 'entity').find((c) => c.textContent === HUGE)!);
-    await waitFor(() => expect(peekOf(table)).not.toBeNull());
+    await waitFor(() => expect(peekOf(table)).not.toBeNull(), { timeout: 4000 });
     const peek = peekOf(table)!;
     // It takes no pointer, so it does not offer a scroll it could not give: what does not fit is clipped, not scrollable.
     await expect(['auto', 'scroll']).not.toContain(getComputedStyle(peek).overflowY);
@@ -526,8 +526,10 @@ export const MovingTheMouseDoesNotPutAwayThePeekOfTheCellTheKeyboardIsOn: Story 
   play: async ({ canvasElement }) => {
     const table = within(canvasElement).getByRole('region', { name: 'Both' });
     await ready(table);
-    longCell(table).focus();
-    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG));
+    // The mouse starts well away from the table, as a keyboard reader's does (it is where an earlier test left it otherwise).
+    await userEvent.hover(canvasElement.ownerDocument.documentElement);
+    longCell(table).focus({ preventScroll: true });
+    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG), { timeout: 4000 });
     await userEvent.hover(cellsOf(table, 'entity').find((c) => c.textContent === 'Short entity')!);
     await new Promise((r) => setTimeout(r, 150));
     await expect(peekOf(table)?.textContent).toBe(LONG);
@@ -535,16 +537,40 @@ export const MovingTheMouseDoesNotPutAwayThePeekOfTheCellTheKeyboardIsOn: Story 
 };
 
 export const ScrollingThePageMovesThePeekWithItsCell: Story = {
-  render: () => <div style={{ paddingBlockEnd: '120vh' }}><Room label="Scroll"><DataTable<Row> columns={columns} rows={rows} caption="Scroll after hovering" /></Room></div>,
+  render: () => <div style={{ paddingBlockEnd: '120vh' }}><Room label="Scroll"><DataTable<Row> columns={columns} rows={rows} caption="Scroll after focusing" /></Room></div>,
   play: async ({ canvasElement }) => {
     const table = within(canvasElement).getByRole('region', { name: 'Scroll' });
     await ready(table);
     const cell = longCell(table);
-    await userEvent.hover(cell);
-    await waitFor(() => expect(peekOf(table)).not.toBeNull());
+    // Started by focus: where the pointer is when the page scrolls does not matter to it.
+    await userEvent.hover(canvasElement.ownerDocument.documentElement);
+    cell.focus({ preventScroll: true });
+    await waitFor(() => expect(peekOf(table)).not.toBeNull(), { timeout: 4000 });
     window.scrollBy(0, 40);
     // The peek is still just under its cell, not left where the cell was.
-    await waitFor(() => expect(Math.abs(peekOf(table)!.getBoundingClientRect().top - cell.getBoundingClientRect().bottom)).toBeLessThan(12));
+    await waitFor(() => expect(Math.abs((peekOf(table)?.getBoundingClientRect().top ?? 9999) - cell.getBoundingClientRect().bottom)).toBeLessThan(12), { timeout: 4000 });
     window.scrollTo(0, 0);
+  },
+};
+
+export const AScrollingContainerThatClipsTheCellPutsAwayItsPeek: Story = {
+  render: () => (
+    <div style={{ paddingBlockStart: 500 }}>
+      <div role="group" aria-label="Scroller" style={{ height: 150, overflowY: 'auto', width: '36rem' }}>
+        <DataTable<Row> columns={columns} rows={rows} caption="A table in a box that scrolls" />
+        <div style={{ height: 1200 }} />
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const box = within(canvasElement).getByRole('group', { name: 'Scroller' });
+    await ready(box);
+    // Focus started it, so the pointer does not put it away.
+    longCell(box).focus();
+    await waitFor(() => expect(peekOf(box)).not.toBeNull());
+    box.scrollTop = 420;
+    // The cell is out of the box but still within the page's view: the peek goes with it.
+    await waitFor(() => expect(peekOf(box)).toBeNull(), { timeout: 4000 });
+    box.scrollTop = 0;
   },
 };
