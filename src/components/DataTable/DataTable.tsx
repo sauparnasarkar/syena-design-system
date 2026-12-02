@@ -434,6 +434,51 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     return () => popupHost.removeEventListener('keydown', onKey);
   }, [popupHost, api, returnFocus]);
 
+  // A value that is cut off is shown whole, for a sighted reader, on hover and on keyboard focus, and on a tap on a touch screen (the first tap shows it and does not open the row; a second tap on the
+  // same cell goes on to the row as usual). It is drawn for the eye only: the cell keeps its whole text for a screen reader, since the cut is CSS, so nothing is added to be read twice.
+  const [peek, setPeek] = useState<{ text: string; cell: HTMLElement; left: number; top: number } | null>(null);
+  const gridArea = useRef<HTMLDivElement>(null);
+  const peeking = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const area = gridArea.current;
+    if (!area) return undefined;
+    const cutCell = (target: EventTarget | null) => {
+      const cell = target instanceof Element ? target.closest<HTMLElement>('.ag-cell') : null;
+      return cell && cell.scrollWidth > cell.clientWidth + 1 ? cell : null;
+    };
+    const show = (cell: HTMLElement) => {
+      const box = cell.getBoundingClientRect();
+      peeking.current = cell;
+      setPeek({ text: cell.textContent ?? '', cell, left: Math.max(0, box.left), top: box.bottom });
+    };
+    const hide = () => { peeking.current = null; setPeek(null); };
+    const onOver = (event: MouseEvent) => { const cell = cutCell(event.target); if (cell) show(cell); else hide(); };
+    const onFocus = (event: FocusEvent) => { const cell = cutCell(event.target); if (cell) show(cell); else hide(); };
+    // A tap: the peek is shown on the first tap on a cut cell and that tap goes no further; the next tap on the same cell is the reader's tap on the row.
+    const onTap = (event: MouseEvent) => {
+      if ((event as PointerEvent).pointerType !== 'touch') return;
+      const cell = cutCell(event.target);
+      if (!cell) { hide(); return; }
+      // Decided here, not in the state's updater: whether the tap goes on to the row must be known before the event moves on.
+      if (peeking.current === cell) { hide(); return; }
+      event.stopPropagation();
+      event.preventDefault();
+      show(cell);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') hide(); };
+    area.addEventListener('mouseover', onOver);
+    area.addEventListener('mouseleave', hide);
+    area.addEventListener('focusin', onFocus);
+    area.addEventListener('focusout', hide);
+    area.addEventListener('click', onTap, true);
+    area.addEventListener('keydown', onKey);
+    area.addEventListener('scroll', hide, true);
+    return () => {
+      area.removeEventListener('mouseover', onOver); area.removeEventListener('mouseleave', hide); area.removeEventListener('focusin', onFocus);
+      area.removeEventListener('focusout', hide); area.removeEventListener('click', onTap, true); area.removeEventListener('keydown', onKey); area.removeEventListener('scroll', hide, true);
+    };
+  }, [columnDefs]);
+
   const fits = rows.length <= maxVisibleRows;
   const rowHeight = t ? gridRowHeight(t, toPx, density) : 0;
   const empty = (): ReactNode => <div className={styles.empty}>{emptyMessage}</div>;
@@ -446,8 +491,11 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
       </div>
       {columnDefs?.scrolls ? <p className={styles.caption}>Scroll sideways to see every column.</p> : null}
       {columnDefs ? (
+        <div ref={gridArea} className={styles.gridArea}>
         <ThemedGrid<Row> rowData={rows} columnDefs={columnDefs.defs} suppressHorizontalScroll={!columnDefs.scrolls} ariaLabelledBy={captionId} ariaLabel={caption} fitRows={fits && rows.length > 0} height={rows.length === 0 ? rowHeight * 5 : rowHeight * (maxVisibleRows + 1)} loading={loading} density={density} onReady={setApi} noRowsOverlayComponent={empty} popupParent={popupHost} onRowSelected={onRowSelected} />
+        </div>
       ) : null}
+      {peek ? <div aria-hidden="true" className={styles.peek} style={{ insetInlineStart: peek.left, top: peek.top, maxWidth: `calc(100vw - ${peek.left}px - var(--syn-space-2))` }}>{peek.text}</div> : null}
       {/* Escape in an open filter closes the filter and goes no further: it must not also close a dialog the table is in. */}
       {filterable ? <div ref={setPopupHost} role="presentation" className={styles.popupHost} /> : null}
       {rows.length === 0 && emptyAction ? <div className={styles.action}><Button size="small" onClick={emptyAction.onClick}>{emptyAction.label}</Button></div> : null}

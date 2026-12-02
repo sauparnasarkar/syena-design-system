@@ -144,3 +144,25 @@
 .popupHost :global(.ag-popup) {
   pointer-events: auto;
 }
+
+/* The cells' area is only where the table's pointer and focus events are heard: it takes no room of its own. */
+.gridArea {
+  display: contents;
+}
+
+/* A value that is cut off, shown whole under its cell for a sighted reader (hover, focus, a tap on a touch screen). It is not announced: the cell has the whole text. */
+.peek {
+  position: fixed;
+  z-index: var(--syn-layer-overlay);
+  box-sizing: border-box;
+  width: max-content;
+  padding: var(--syn-space-1) var(--syn-space-2);
+  border-radius: var(--syn-radius-control);
+  background: var(--syn-color-surface-inverse);
+  color: var(--syn-color-text-inverse);
+  box-shadow: var(--syn-elevation-2);
+  font: var(--syn-type-text-sm-weight) var(--syn-type-text-sm-size) / var(--syn-type-text-sm-line) var(--syn-type-text-sm-family);
+  letter-spacing: var(--syn-type-text-sm-tracking);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}

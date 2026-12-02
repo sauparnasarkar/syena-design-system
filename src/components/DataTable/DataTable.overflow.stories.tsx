@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, waitFor, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { DataTable, type DataTableColumn } from './DataTable';
 
 type Row = { name: string; entity: string; note: string; amount: number };
@@ -161,5 +161,72 @@ export const AWrappingPinnedFirstColumnShowsTheWholeNameAtTheLimit: Story = {
     await waitFor(() => expect(cut(longName(table))).toBe(false));
     await waitFor(() => expect(widthOf(table, 'name')).toBeLessThan(500));
     await expect(rowHeight(longName(table))).toBeGreaterThan(rowHeight(cellsOf(table, 'name').find((c) => c.textContent === 'Beta Limited')!));
+  },
+};
+
+/** The peek: a value that is cut off, shown whole under its cell. It is for the eye; the cell has the whole text already, so nothing is added for a screen reader to read twice. */
+const peekOf = (el: HTMLElement) => el.querySelector<HTMLElement>('[aria-hidden="true"][class*="peek"]');
+
+export const AValueThatIsCutOffIsShownWholeOnHoverAndOnFocus: Story = {
+  render: () => <Room label="Peek"><DataTable<Row> columns={columns} rows={rows} caption="Cut-off values can be read whole" /></Room>,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Peek' });
+    await ready(table);
+    const cell = longCell(table);
+    await expect(cut(cell)).toBe(true);
+    await expect(peekOf(table)).toBeNull();
+    // Hover.
+    await userEvent.hover(cell);
+    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG));
+    // Nothing is added for a screen reader: the peek is hidden from it, and the cell has no description and no title.
+    await expect(peekOf(table)!.getAttribute('aria-hidden')).toBe('true');
+    await expect(cell.hasAttribute('title')).toBe(false);
+    await expect(cell.hasAttribute('aria-describedby')).toBe(false);
+    await expect(table.querySelector('[title]')).toBeNull();
+    // The cell's own name is the whole text.
+    await expect(within(table).getByRole('gridcell', { name: LONG })).toBe(cell);
+    await userEvent.unhover(cell);
+    await waitFor(() => expect(peekOf(table)).toBeNull());
+    // Keyboard focus shows it too, and Escape puts it away.
+    cell.focus();
+    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG));
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(peekOf(table)).toBeNull());
+    // A value that is not cut shows nothing.
+    await userEvent.hover(cellsOf(table, 'entity').find((c) => c.textContent === 'Short entity')!);
+    await expect(peekOf(table)).toBeNull();
+  },
+};
+
+const tap = (el: HTMLElement) => el.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, pointerType: 'touch' }));
+
+export const OnATouchScreenATapShowsTheWholeValueWithoutOpeningTheRow: Story = {
+  args: { onRowSelected: fn() },
+  render: (args) => <Room label="Tap"><DataTable<Row> columns={columns} rows={rows} caption="Tap a cut-off value to read it" onRowSelected={args.onRowSelected} /></Room>,
+  play: async ({ canvasElement, args }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Tap' });
+    await ready(table);
+    const cell = longCell(table);
+    // The first tap on a cut-off value shows it, and does not open the row.
+    tap(cell);
+    await waitFor(() => expect(peekOf(table)?.textContent).toBe(LONG));
+    await expect(args.onRowSelected).not.toHaveBeenCalled();
+    // A tap on the same value again goes on to the row, as a tap does.
+    tap(cell);
+    await waitFor(() => expect(peekOf(table)).toBeNull());
+    await userEvent.click(cell);
+    await waitFor(() => expect(args.onRowSelected).toHaveBeenCalled());
+  },
+};
+
+export const ATapOnAValueThatIsNotCutOpensTheRowAsBefore: Story = {
+  args: { onRowSelected: fn() },
+  render: (args) => <Room label="Tap short"><DataTable<Row> columns={columns} rows={rows} caption="A tap on a short value" onRowSelected={args.onRowSelected} /></Room>,
+  play: async ({ canvasElement, args }) => {
+    const table = within(canvasElement).getByRole('region', { name: 'Tap short' });
+    await ready(table);
+    await userEvent.click(cellsOf(table, 'note').find((c) => c.textContent === 'a note')!);
+    await waitFor(() => expect(args.onRowSelected).toHaveBeenCalled());
+    await expect(peekOf(table)).toBeNull();
   },
 };
