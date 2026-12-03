@@ -18,7 +18,9 @@ export const Expanded: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument();
-    await expect(canvas.getByRole('img', { name: 'Example product' })).toBeInTheDocument();
+    // The product's name is written beside the mark, so the mark is decorative and does not say it a second time.
+    await expect(canvas.queryByRole('img', { name: 'Example product' })).toBeNull();
+    await expect(canvas.getByText('Climate analysis')).toBeVisible();
     await expect(canvas.getByRole('link', { name: 'Forecasts' })).toHaveAttribute('aria-current', 'page');
   },
 };
@@ -121,7 +123,7 @@ export const BrandLinksToTheStartPage: Story = {
     await waitFor(async () => { const w = canvas.getByRole('navigation', { name: 'Primary' }).getBoundingClientRect().width; await new Promise((r) => setTimeout(r, 400)); await expect(canvas.getByRole('navigation', { name: 'Primary' }).getBoundingClientRect().width).toBe(w); }, { timeout: 5000 });
     const rail = canvas.getByRole('navigation', { name: 'Primary' }).getBoundingClientRect();
     const box = tip.getBoundingClientRect();
-    await expect(box.left).toBeGreaterThanOrEqual(canvas.getByRole('img', { name: placeholderMark.name }).getBoundingClientRect().right);
+    await expect(box.left).toBeGreaterThanOrEqual((home.querySelector('[class*="mark"]') as HTMLElement).getBoundingClientRect().right);
     await expect(box.right).toBeGreaterThan(rail.right);
   },
 };

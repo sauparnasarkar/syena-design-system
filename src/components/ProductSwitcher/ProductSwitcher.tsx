@@ -86,7 +86,7 @@ export function ProductSwitcher({ products, currentId, message, collapsed = fals
         aria-label={`${current.name}, switch product`}
         onClick={() => (open ? close(false) : setOpen(true))}
       >
-        <ProductMark mark={current.mark} />
+        <ProductMark mark={current.mark} decorative />
         {collapsed ? null : <span className={styles.name}>{current.name}</span>}
         {collapsed ? null : <Icon name="chevron" size="small" />}
       </button>
