@@ -110,7 +110,9 @@ export const CollapsedShowsTheMarkOnlyWithTheFullName: Story = {
   play: async ({ canvasElement }) => {
     const button = trigger(canvasElement);
     await expect(button.textContent).toBe('');
-    await expect(within(button).getByRole('img', { name: 'Overview' })).toBeInTheDocument();
+    // The button is named by the product; the mark inside it is decorative and does not say it twice.
+    await expect(button).toHaveAccessibleName('Overview, switch product');
+    await expect(within(button).queryByRole('img')).toBeNull();
     await userEvent.click(button);
     await expect(within(canvasElement).getByRole('region', { name: 'Products' })).toBeInTheDocument();
   },

@@ -82,7 +82,7 @@ export function Rail({ logo, productName, brandHref, onBrandClick, productSwitch
   }, [overlaid]);
   const brandBody = (
     <>
-      <ProductMark mark={logo} />
+      <ProductMark mark={logo} decorative={(!!productName && !isCollapsed) || (!!brandHref && isCollapsed)} />
       {productName && !isCollapsed ? <span className={styles.name}>{productName}</span> : null}
     </>
   );

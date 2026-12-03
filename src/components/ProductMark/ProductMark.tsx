@@ -9,8 +9,9 @@ export type ProductMarkSource =
   | { src: string; name: string; node?: never }
   | { node: ReactNode; name: string; src?: never };
 
-export function ProductMark({ mark, className }: { mark: ProductMarkSource; className?: string }) {
+export function ProductMark({ mark, className, decorative }: { mark: ProductMarkSource; className?: string; decorative?: boolean }) {
   const classes = [styles.mark, className ?? ''].filter(Boolean).join(' ');
-  if ('src' in mark && mark.src) return <img className={classes} src={mark.src} alt={mark.name} />;
-  return <span className={classes} role="img" aria-label={mark.name}>{mark.node}</span>;
+  // Where the product's name is written beside the mark (or names the link that holds it), the mark adds nothing to read: it is decorative, with an empty alt.
+  if ('src' in mark && mark.src) return <img className={classes} src={mark.src} alt={decorative ? '' : mark.name} />;
+  return decorative ? <span className={classes} aria-hidden="true">{mark.node}</span> : <span className={classes} role="img" aria-label={mark.name}>{mark.node}</span>;
 }
