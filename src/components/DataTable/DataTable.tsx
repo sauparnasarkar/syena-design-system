@@ -536,7 +536,8 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     };
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') hide(); };
     // Heard on the whole page: a reader who touched the table and then tabs into it from a control outside has used the keyboard.
-    document.addEventListener('touchstart', onTouch, true);
+    // Passive, so Safari never holds scrolling back to wait for it; capture, so it is heard first.
+    document.addEventListener('touchstart', onTouch, { capture: true, passive: true });
     document.addEventListener('pointerover', onPointer, true);
     document.addEventListener('pointerdown', onPointer, true);
     const onKeyUsed = () => { lastPointer = 'keyboard'; };
@@ -550,7 +551,7 @@ export function DataTable<Row extends object>({ columns: given, rows, caption, m
     area.addEventListener('click', onTap, true);
     area.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('touchstart', onTouch, true); document.removeEventListener('pointerover', onPointer, true); document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKeyUsed, true);
+      document.removeEventListener('touchstart', onTouch, { capture: true }); document.removeEventListener('pointerover', onPointer, true); document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKeyUsed, true);
       area.removeEventListener('mouseover', onOver); area.removeEventListener('mouseleave', onLeave); area.removeEventListener('focusin', onFocus);
       area.removeEventListener('focusout', onBlur); area.removeEventListener('click', onTap, true); area.removeEventListener('keydown', onKey); 
     };
