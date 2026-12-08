@@ -1823,7 +1823,8 @@ with named values; there are no colour-named variants.
 - **Purpose and props.** Title block for a card. Props: `title`, `supportText`, `headingLevel`
   (3 by default), `actions`, `divider`.
 - **Anatomy.** Title in `title-sm`, support text in `text-sm` and `text-muted` beneath, an
-  actions slot at the end.
+  actions slot at the end. The actions move below the title when the two do not fit side by
+  side, and wrap when they are wider than the card.
 - **Tokens.** `text-primary`, `text-muted`, `border-subtle` (optional divider).
 - **Accessibility.** The title is a real heading at the level given.
 
