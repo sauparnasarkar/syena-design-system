@@ -31,7 +31,11 @@
 
 .actions {
   display: flex;
-  flex: none;
+  /* As wide as the controls, until that is more than the header has: then they wrap, so nothing runs past the card. */
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
   gap: var(--syn-space-1);
   margin-inline-start: auto;
 }
