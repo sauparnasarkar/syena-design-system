@@ -240,22 +240,23 @@ export function buildTheme({ name, polarity, seeds, rho, top, colourInputs, hues
     diverging[i] = i === 0 ? ok(lMid, gc.c, gc.h) : ok(L, C, i < 0 ? hb : hw);
   }
 
-  // Change colours: the calmest (lowest combined lightness) pair that is at least
+  // Change colours, the favourable one in the positive signal hue and the unfavourable one in the
+  // negative: the calmest (lowest combined lightness) pair that is at least
   // changeSeparation JNDs apart under every colour-vision view and 3:1 against the ground.
   let change;
   let changeCost = Infinity;
   const changeFloor = colourInputs.changeSeparation * colourInputs.jnd;
-  for (const Ld of levels) {
-    for (const Li of levels) {
-      const dec = ok(Ld, Ccap, hp);
-      const inc = ok(Li, Ccap, hn);
-      if (contrast(dec, ground) < 3 || contrast(inc, ground) < 3) continue;
-      if (minViewDistance(dec, inc) < changeFloor) continue;
-      if (Ld + Li < changeCost) { changeCost = Ld + Li; change = { decrease: dec, increase: inc }; }
+  for (const Lf of levels) {
+    for (const Lu of levels) {
+      const favorable = ok(Lf, Ccap, hp);
+      const unfavorable = ok(Lu, Ccap, hn);
+      if (contrast(favorable, ground) < 3 || contrast(unfavorable, ground) < 3) continue;
+      if (minViewDistance(favorable, unfavorable) < changeFloor) continue;
+      if (Lf + Lu < changeCost) { changeCost = Lf + Lu; change = { favorable, unfavorable }; }
     }
   }
   if (!change) throw new Error(`${name}: no change pair clears ${changeFloor}`);
-  const changeScore = minViewDistance(change.decrease, change.increase);
+  const changeScore = minViewDistance(change.favorable, change.unfavorable);
 
   // Panel roles: the colour roles as they read on a dark data panel. A dark theme's own roles already read on dark, so they stand as
   // they are. A light theme solves each one again against the ground and the surfaces a panel can raise from it, in the same order of
@@ -398,7 +399,7 @@ export function buildTheme({ name, polarity, seeds, rho, top, colourInputs, hues
       seq: Object.fromEntries(sequential.map((c, i) => [String(i + 1), GEN(hex(c))])),
       heat: Object.fromEntries(heat.map((c, i) => [String(i + 1), GEN(hex(c))])),
       div: Object.fromEntries(Object.entries(diverging).map(([i, c]) => [i < 0 ? `neg-${-i}` : i > 0 ? `pos-${i}` : 'mid', GEN(hex(c))])),
-      change: { decrease: GEN(hex(change.decrease)), increase: GEN(hex(change.increase)) },
+      change: { favorable: GEN(hex(change.favorable)), unfavorable: GEN(hex(change.unfavorable)) },
       panel: panelTokens,
       map: mapScopeTokens,
     },
@@ -447,8 +448,8 @@ export function buildTheme({ name, polarity, seeds, rho, top, colourInputs, hues
   bandColours.slice(0, 7).forEach((c, i) => check(`data-band-${i + 1} on data-map-panel (accepted exception: told apart by hue and the border stroke)`, c, mapColours.panel, 3, 'informational'));
   check('data-map-stroke on data-map-panel (the border drawn between countries)', mapColours.stroke, mapColours.panel, 1.1, 'informational');
   Object.entries(diverging).forEach(([i, c]) => check(`data-div-${i} on data-surface`, c, ground, 3));
-  check('data-change-decrease on data-surface', change.decrease, ground, 3);
-  check('data-change-increase on data-surface', change.increase, ground, 3);
+  check('data-change-favorable on data-surface', change.favorable, ground, 3);
+  check('data-change-unfavorable on data-surface', change.unfavorable, ground, 3);
   for (const [k, v] of Object.entries(signals)) check(`signal-${k}-fill on surface-base`, v.fill, surfaceBase, 3, 'informational');
 
   // Panel roles read on the ground and on every surface a panel can raise from it.
@@ -496,7 +497,7 @@ export function buildTheme({ name, polarity, seeds, rho, top, colourInputs, hues
   const lineMinByView = Object.fromEntries(viewNames.map((v) => [v, Math.min(...linePairs.map((p) => p[v]))]));
   lineSet.forEach((c, i) => check(`data-cat-${i + 1} as a thin dashed line on data-surface`, line(c), ground, 3));
   const thresholds = { normal: 3 * jnd, protanopia: 2 * jnd, deuteranopia: 2 * jnd, tritanopia: 2 * jnd };
-  const changeByView = Object.fromEntries(viewNames.map((v) => [v, distance(change.decrease, change.increase, v)]));
+  const changeByView = Object.fromEntries(viewNames.map((v) => [v, distance(change.favorable, change.unfavorable, v)]));
   const heatSteps = heat.slice(1).map((c, i) => minViewDistance(c, heat[i]));
   const heatVsNoData = Math.min(...heat.map((c) => minViewDistance(c, noData)));
   const heatMonotone = heat.every((c, i) => i === 0 || lch(c).l < lch(heat[i - 1]).l);
@@ -518,7 +519,7 @@ export function buildTheme({ name, polarity, seeds, rho, top, colourInputs, hues
     },
     palette: {
       categorical: categorical.map((c) => hex(c)), pairs, minByView, thresholds, linePairs, lineMinByView, hues, hueSeparation, duty,
-      change: { decrease: hex(change.decrease), increase: hex(change.increase), byView: changeByView },
+      change: { favorable: hex(change.favorable), unfavorable: hex(change.unfavorable), byView: changeByView },
       seqSteps, heatSteps, heatVsNoData, heatMonotone, divSteps, divAcross, jnd,
     },
   };

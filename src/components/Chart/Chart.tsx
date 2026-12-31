@@ -10,6 +10,12 @@ import styles from './Chart.module.css';
 
 export type SeriesKind = 'line' | 'bar' | 'area' | 'marker';
 
+/**
+ * How bars are coloured by their sign. `change`: the metric defines which direction is better, and `favorable` names it (a fall for emissions,
+ * a rise for returns); it has no default. `diverging`: the values lie either side of a stated baseline and neither side is better.
+ */
+export type SeriesSigned = { kind: 'change'; favorable: 'fall' | 'rise' } | 'diverging';
+
 export interface ChartSeries {
   name: string;
   x: Array<number | string>;
@@ -23,8 +29,8 @@ export interface ChartSeries {
   axis?: 'y' | 'y2';
   /** An interval around the line, drawn as a filled band at the band opacity. */
   band?: { low: number[]; high: number[]; label: string };
-  /** Colours bars by their sign: `change` uses the falling and rising colours (a fall is good for emissions); `diverging` uses the cool and warm ends of the diverging ramp. The sign is always also in the tooltip, the table and the legend's glyphs. */
-  signed?: 'change' | 'diverging';
+  /** Colours bars by their sign: a `change` uses the favourable and unfavourable colours, `diverging` the cool and warm ends of the diverging ramp. The sign is always also in the tooltip, the table and the legend's glyphs. */
+  signed?: SeriesSigned;
   /** The legend's words for the two signs. */
   signLabels?: [string, string];
   /** Colours each bar by a second value on the sequential ramp, in the order of the bars. The legend shows the ramp and its two ends. */
@@ -81,7 +87,11 @@ export function chartTable(series: ChartSeries[], xTitle = 'Period') {
 /** A value with its sign, written with the true minus. */
 export const signedText = (v: number, format: (n: number) => string = (n) => n.toLocaleString('en-GB')) => (v === 0 ? format(0) : `${v < 0 ? '\u2212' : '+'}${format(Math.abs(v))}`);
 
-const signColours = (t: ChartTokens, mode: 'change' | 'diverging') => (mode === 'change' ? { negative: t.decrease, positive: t.increase } : { negative: t.diverging[1], positive: t.diverging[5] });
+/** The colours of a signed series' negative and positive bars. */
+function signColours(t: ChartTokens, signed: SeriesSigned) {
+  if (signed === 'diverging') return { negative: t.diverging[1], positive: t.diverging[5] };
+  return signed.favorable === 'fall' ? { negative: t.favorable, positive: t.unfavorable } : { negative: t.unfavorable, positive: t.favorable };
+}
 
 /** The range a series' ramp covers. */
 const colourRange = (s: ChartSeries): [number, number] => s.colorDomain ?? (s.colorValues && s.colorValues.length ? [Math.min(...s.colorValues), Math.max(...s.colorValues)] : [0, 1]);

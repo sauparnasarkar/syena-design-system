@@ -190,32 +190,53 @@ export const BarsColouredByASecondValue: Story = {
 
 const yoy = countryObserved.slice(1).map((p, i) => ({ year: p.year, change: ((p.value - countryObserved[i].value) / countryObserved[i].value) * 100 }));
 
-export const SignedBarsColourRisesAndFallsAndSayThemInWords: Story = {
+/** Each bar's colour, and each legend swatch's, matches its sign for the direction that is favourable. */
+async function expectSignColours(canvasElement: HTMLElement, values: number[], favorable: 'fall' | 'rise') {
+  await drawn(canvasElement);
+  const canvas = within(canvasElement);
+  await waitFor(() => expect(canvasElement.querySelectorAll('.barlayer .point')).toHaveLength(values.length));
+  const probe = (css: string) => { const p = document.createElement('span'); p.style.color = css; canvasElement.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+  const good = probe('var(--syn-data-change-favorable)');
+  const bad = probe('var(--syn-data-change-unfavorable)');
+  await expect(good).not.toBe(bad);
+  const [fall, rise] = favorable === 'fall' ? [good, bad] : [bad, good];
+  const bars = [...canvasElement.querySelectorAll<SVGPathElement>('.barlayer .point path')].map((b) => getComputedStyle(b).fill);
+  // A change that rounds to zero has no bar, so only bars with a height are checked.
+  values.forEach((v, i) => { if (v !== 0) expect(bars[i]).toBe(v < 0 ? fall : rise); });
+  await expect(bars).toContain(fall);
+  await expect(bars).toContain(rise);
+  // The legend keeps only the two signs (no repeated series entry), each with a glyph, so colour is not the only carrier.
+  await expect(canvas.queryByRole('button')).toBeNull();
+  const swatch = (label: string) => getComputedStyle(canvas.getByText(label).closest('li')!.firstElementChild!).backgroundColor;
+  await expect(swatch('Falls')).toBe(fall);
+  await expect(swatch('Rises')).toBe(rise);
+  for (const label of ['Falls', 'Rises']) await expect(canvas.getByText(label).closest('li')!.querySelector('svg')).not.toBeNull();
+}
+
+const yoyValues = yoy.map((d) => Number(d.change.toFixed(1)));
+
+export const SignedBarsWhereAFallIsFavourable: Story = {
   args: {
-    series: [{ name: 'Year-on-year change', kind: 'bar', signed: 'change', x: yoy.map((d) => d.year), y: yoy.map((d) => Number(d.change.toFixed(1))) }],
+    series: [{ name: 'Year-on-year change', kind: 'bar', signed: { kind: 'change', favorable: 'fall' }, x: yoy.map((d) => d.year), y: yoyValues }],
     yTitle: 'Change on the year before (%)', ariaLabel: 'Year-on-year change in annual emissions for the example country from 1991 to 2024: rises to about 2010, falls after. Illustrative values.',
   },
   play: async ({ canvasElement }) => {
-    await drawn(canvasElement);
-    const canvas = within(canvasElement);
-    await waitFor(() => expect(canvasElement.querySelectorAll('.barlayer .point')).toHaveLength(yoy.length));
-    const probe = (css: string) => { const p = document.createElement('span'); p.style.color = css; canvasElement.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
-    const fall = probe('var(--syn-data-change-decrease)');
-    const rise = probe('var(--syn-data-change-increase)');
-    const bars = [...canvasElement.querySelectorAll<SVGPathElement>('.barlayer .point path')].map((b) => getComputedStyle(b).fill);
-    // A change that rounds to zero has no bar, so only bars with a height are checked.
-    yoy.forEach((d, i) => { const v = Number(d.change.toFixed(1)); if (v !== 0) expect(bars[i]).toBe(v < 0 ? fall : rise); });
-    await expect(bars).toContain(fall);
-    await expect(bars).toContain(rise);
-    // The legend keeps only the two signs (no repeated series entry), each with a glyph, so colour is not the only carrier.
-    await expect(canvas.queryByRole('button', { name: 'Year-on-year change' })).toBeNull();
-    await expect(canvas.getByText('Falls')).toBeInTheDocument();
-    await expect(canvas.getByText('Rises')).toBeInTheDocument();
-    // And the values are written with their sign and the true minus in the table form.
-    const { rows } = chartTable([{ name: 'a', kind: 'bar', signed: 'change', x: ['x', 'y', 'z'], y: [2.5, -1.25, 0] }]);
+    await expectSignColours(canvasElement, yoyValues, 'fall');
+    // The values are written with their sign and the true minus in the table form.
+    const { rows } = chartTable([{ name: 'a', kind: 'bar', signed: { kind: 'change', favorable: 'fall' }, x: ['x', 'y', 'z'], y: [2.5, -1.25, 0] }]);
     await expect(rows.map((r) => r.s0)).toEqual(['+2.5', '\u22121.25', '0']);
     await expect(signedText(-3)).toBe('\u22123');
   },
+};
+
+const returns = [4.2, -1.8, 6.1, 0, -3.4, 2.7];
+
+export const SignedBarsWhereARiseIsFavourable: Story = {
+  args: {
+    series: [{ name: 'Yearly return', kind: 'bar', signed: { kind: 'change', favorable: 'rise' }, x: returns.map((_, i) => 2019 + i), y: returns }],
+    yTitle: 'Return on the year before (%)', ariaLabel: 'Yearly return of an example fund from 2019 to 2024: gains in 2019, 2021 and 2024, losses in 2020 and 2023, no change in 2022. Illustrative values.',
+  },
+  play: async ({ canvasElement }) => { await expectSignColours(canvasElement, returns, 'rise'); },
 };
 
 export const SignedBarsCanUseTheDivergingRamp: Story = {
