@@ -379,11 +379,11 @@
       }
     },
     "change": {
-      "decrease": {
+      "favorable": {
         "$type": "color",
         "$value": "#37e88c"
       },
-      "increase": {
+      "unfavorable": {
         "$type": "color",
         "$value": "#d0392f"
       }

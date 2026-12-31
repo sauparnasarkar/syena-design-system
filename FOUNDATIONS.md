@@ -833,11 +833,14 @@ baseline value and a missing value are never the same colour; lightness rises
 linearly to `L(½)` at both ends and chroma rises linearly from zero, so the baseline is the
 quietest colour and magnitude is the brightest.
 
-**Change** (`data-change-decrease`, `data-change-increase`). Emissions falling and rising use
-the positive and negative signal hues. Green and red are the classic failure pair for
-deuteranopia, so these two differ in lightness as well as hue: the generator picks the calmest
-pair (lowest combined lightness) that is at least ten just-noticeable differences apart under
-every colour-vision view. Change marks are always paired with a sign or arrow glyph.
+**Change** (`data-change-favorable`, `data-change-unfavorable`). For a change where the metric
+defines which direction is better: the favourable direction uses the positive signal hue and the
+unfavourable one the negative. The names carry the meaning, not the direction, because the
+direction depends on the metric: a fall is favourable for emissions, a rise for returns. Where
+neither direction is better, use the diverging ramp. Green and red are the classic failure pair
+for deuteranopia, so these two differ in lightness as well as hue: the generator picks the
+calmest pair (lowest combined lightness) that is at least ten just-noticeable differences apart
+under every colour-vision view. Change marks are always paired with a sign or arrow glyph.
 
 <!-- generated:change-table -->
 | View | night | tidewater |
@@ -914,8 +917,8 @@ The table shows each pair family at its worst surface in each theme:
 | data-map-ink on data-map-panel | 4.5:1 | 7.09 | 11.77 | pass |
 | data-map-ink-muted on data-map-panel | 4.5:1 | 5.41 | 6.59 | pass |
 | data-div-* | 3:1 | 4.54 | 4.52 | pass |
-| data-change-decrease | 3:1 | 11.19 | 10.69 | pass |
-| data-change-increase | 3:1 | 3.78 | 3.52 | pass |
+| data-change-favorable | 3:1 | 11.19 | 10.69 | pass |
+| data-change-unfavorable | 3:1 | 3.78 | 3.52 | pass |
 | data-panel-text-primary | 7:1 | 17.57 | 13.78 | pass |
 | data-panel-text-secondary | 4.5:1 | 13.70 | 7.96 | pass |
 | data-panel-text-muted | 4.5:1 | 10.24 | 5.15 | pass |
@@ -1148,8 +1151,8 @@ ledger: 259 required pairs.
 | data-map-ink on data-map-panel | 4.5:1 | 11.77 | pass |
 | data-map-ink-muted on data-map-panel | 4.5:1 | 6.59 | pass |
 | data-div-* | 3:1 | 4.52 | pass |
-| data-change-decrease | 3:1 | 11.22 | pass |
-| data-change-increase | 3:1 | 3.76 | pass |
+| data-change-favorable | 3:1 | 11.22 | pass |
+| data-change-unfavorable | 3:1 | 3.76 | pass |
 | data-panel-text-primary | 7:1 | 13.31 | pass |
 | data-panel-text-primary on data-panel-surface-raised | 7:1 | 12.80 | pass |
 | data-panel-text-primary on data-panel-surface-sunken | 7:1 | 13.55 | pass |
@@ -2010,11 +2013,13 @@ with named values; there are no colour-named variants.
   measures. `barmode: 'percent'` stacks bars to the full height so each shows shares of its total
   (the axis title says so). Bars can be coloured by a second value (`colorValues`) on the
   sequential ramp, with the ramp and its two ends in the legend and the value in the tooltip and
-  the table. Bars can be coloured by sign (`signed`): `change` uses the falling and rising colours
-  (`data-change-decrease`, `data-change-increase`), `diverging` the cool and warm ends of the
-  diverging ramp. A signed series is never carried by colour alone: the legend names the two signs
-  with a down and an up glyph, the tooltip and the table write each value with its sign and the
-  true minus.
+  the table. Bars can be coloured by sign (`signed`). `{ kind: 'change', favorable }` is for a
+  metric that defines which direction is better: `favorable` is `fall` or `rise`, is required, and
+  gives that direction `data-change-favorable` and the other `data-change-unfavorable`.
+  `diverging` is for values either side of a stated baseline where neither side is better, such as
+  a temperature anomaly: it uses the cool and warm ends of the diverging ramp. A signed series is
+  never carried by colour alone: the legend names the two signs with a down and an up glyph, the
+  tooltip and the table write each value with its sign and the true minus.
 - **Anatomy and states.** As §6.1: plot area on `data-surface`, axes, legend, tooltip,
   annotations, uncertainty and the source footer.
 - **Accessibility.** `ariaLabel` is required; see §6.1 for the text alternative and the
